@@ -29,8 +29,7 @@ cosa si comporta in modo diverso.
 
 ## Differenze
 
-- **`When` e `Unless` vanno prima dei validatori**, non dopo, e non controllano `SetValidator`. Vedi
-  [Condizioni](conditions.md).
+- **`When` e `Unless` vanno prima dei validatori**, non dopo. Vedi [Condizioni](conditions.md).
 - **Le stringhe non sono mai `null`.** Un campo facoltativo è una stringa vuota, che alcuni
   validatori rifiutano. Vedi [Stringhe vuote](built-in-validators.md#stringhe-vuote).
 - **I valori di confronto sono interi o stringhe.** Per decimali, date o un'altra proprietà usa

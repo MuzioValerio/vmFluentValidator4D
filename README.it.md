@@ -5,7 +5,7 @@
 [![Licenza](https://img.shields.io/badge/licenza-Apache%202.0-blue.svg)](LICENSE)
 [![Delphi](https://img.shields.io/badge/Delphi-10.4%2B-b0121a.svg)](#versioni-di-delphi)
 [![Piattaforma](https://img.shields.io/badge/piattaforma-Win32%20%7C%20Win64-lightgrey.svg)](#requisiti)
-[![Test](https://img.shields.io/badge/test-311%20verdi-brightgreen.svg)](#test)
+[![Test](https://img.shields.io/badge/test-317%20verdi-brightgreen.svg)](#test)
 
 🇬🇧 *This document is also available [in English](README.md).*
 
@@ -73,7 +73,7 @@ RuleFor<string>('Email')
 | | |
 |---|---|
 | Delphi | **10.4 Sydney o successivo**. Sviluppata con Delphi 13 "Florence"; testata su 13 Florence; la 1.0 anche su 12 Athens. Vedi [Versioni di Delphi](#versioni-di-delphi). |
-| Piattaforma | **Win32** e **Win64** — 311 test verdi su entrambe. Vedi [Piattaforme](#piattaforme). |
+| Piattaforma | **Win32** e **Win64** — 317 test verdi su entrambe. Vedi [Piattaforme](#piattaforme). |
 | Dipendenze | solo RTL — non c'è nient'altro da installare |
 | Test | DUnitX (basta la copia inclusa in RAD Studio) |
 
@@ -125,8 +125,8 @@ progetto, la lega a Windows.
 
 | Target | Stato |
 |---|---|
-| Win32 | **Verificata** — 311 test verdi; package ed esempi compilano. |
-| Win64 | **Verificata** — 311 test verdi; package ed esempi compilano. |
+| Win32 | **Verificata** — 317 test verdi; package ed esempi compilano. |
+| Win64 | **Verificata** — 317 test verdi; package ed esempi compilano. |
 | Linux64 | Compila pulito (tutte le unit, `dcclinux64`); il link richiede l'SDK Linux deployato dalla IDE. **Non ancora testata** — gli script di build accettano già `-Platform Linux64`. |
 | macOS, Android, iOS | Non testate. Nulla nei sorgenti risulta impedirle. |
 
@@ -801,7 +801,7 @@ Oppure apri un qualsiasi `.dproj` in RAD Studio e premi F9.
 
 ## Test
 
-311 test DUnitX, tutti verdi. La suite compila contro la copia di DUnitX inclusa in RAD Studio
+317 test DUnitX, tutti verdi. La suite compila contro la copia di DUnitX inclusa in RAD Studio
 (`$(BDS)\source\DUnitX`), quindi non serve installare nulla via GetIt.
 
 ```powershell

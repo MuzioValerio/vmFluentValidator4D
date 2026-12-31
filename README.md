@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Delphi](https://img.shields.io/badge/Delphi-10.4%2B-b0121a.svg)](#delphi-versions)
 [![Platform](https://img.shields.io/badge/platform-Win32%20%7C%20Win64-lightgrey.svg)](#requirements)
-[![Tests](https://img.shields.io/badge/tests-311%20passing-brightgreen.svg)](#tests)
+[![Tests](https://img.shields.io/badge/tests-317%20passing-brightgreen.svg)](#tests)
 
 🇮🇹 *Questo documento è disponibile anche [in italiano](README.it.md).*
 
@@ -70,7 +70,7 @@ RuleFor<string>('Email')
 | | |
 |---|---|
 | Delphi | **10.4 Sydney or later**. Developed with Delphi 13 "Florence"; tested on 13 Florence; 1.0 also on 12 Athens. See [Delphi versions](#delphi-versions). |
-| Platform | **Win32** and **Win64** — 311 tests green on both. See [Platforms](#platforms). |
+| Platform | **Win32** and **Win64** — 317 tests green on both. See [Platforms](#platforms). |
 | Dependencies | RTL only — nothing else to install |
 | Tests | DUnitX (the copy bundled with RAD Studio is enough) |
 
@@ -119,8 +119,8 @@ pointer-sized casts and no platform API call, so nothing in the design ties it t
 
 | Target | Status |
 |---|---|
-| Win32 | **Verified** — 311 tests green; package and examples build. |
-| Win64 | **Verified** — 311 tests green; package and examples build. |
+| Win32 | **Verified** — 317 tests green; package and examples build. |
+| Win64 | **Verified** — 317 tests green; package and examples build. |
 | Linux64 | Compiles cleanly (every unit, `dcclinux64`); linking needs the Linux SDK deployed from the IDE. **Not yet tested** — the build scripts already accept `-Platform Linux64`. |
 | macOS, Android, iOS | Untested. Nothing in the sources is known to prevent it. |
 
@@ -790,7 +790,7 @@ Or open any `.dproj` in RAD Studio and press F9.
 
 ## Tests
 
-311 DUnitX tests, all green. The suite compiles against the DUnitX copy bundled with RAD Studio
+317 DUnitX tests, all green. The suite compiles against the DUnitX copy bundled with RAD Studio
 (`$(BDS)\source\DUnitX`), so there is nothing to install via GetIt.
 
 ```powershell

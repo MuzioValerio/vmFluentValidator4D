@@ -29,8 +29,7 @@ differently.
 
 ## Differences
 
-- **`When` and `Unless` go before the validators**, not after, and do not control `SetValidator`.
-  See [Conditions](conditions.md).
+- **`When` and `Unless` go before the validators**, not after. See [Conditions](conditions.md).
 - **Strings are never `null`.** An optional field is an empty string, which some validators reject.
   See [Empty strings](built-in-validators.md#empty-strings).
 - **Comparison values are integers or strings.** For decimals, dates or another property, use `Must`

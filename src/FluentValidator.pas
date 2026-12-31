@@ -125,8 +125,9 @@ type
 
     // Validazione nidificata (SetValidator): closure con type-erasure che
     // esegue un IValidator<TProp> sul valore della proprieta', con i RuleSet
-    // richiesti al validatore padre.
-    FNestedValidators: TList<TFunc<TValue, TArray<string>, IValidationResult>>;
+    // richiesti al validatore padre. Riceve anche l'entity, per la condizione
+    // When/Unless; restituisce nil se il figlio non va eseguito.
+    FNestedValidators: TList<TFunc<T, TValue, TArray<string>, IValidationResult>>;
 
     // Modalita' RuleForEach: quando attiva, FForEachGetter fornisce la
     // collezione e i validatori (FValidators/FNestedValidators) si applicano
@@ -404,7 +405,7 @@ begin
   FPropertyName := PropertyName;
   FGetter := Getter;
   FValidators := TList<IPropertyValidator>.Create;
-  FNestedValidators := TList<TFunc<TValue, TArray<string>, IValidationResult>>.Create;
+  FNestedValidators := TList<TFunc<T, TValue, TArray<string>, IValidationResult>>.Create;
   FStopOnFirstFailure := False;
   FCurrentCondition := nil;
   FIsForEach := False;
@@ -639,16 +640,24 @@ begin
 end;
 
 function TRuleBuilder<T, TProp>.SetValidator(Validator: IValidator<TProp>): IRuleBuilderOptions<T, TProp>;
+var
+  Condition: TFunc<T, Boolean>;
 begin
+  // Copia locale: un When/Unless scritto dopo non deve cambiare la condizione
+  // di questo figlio.
+  Condition := FCurrentCondition;
+
   // Type-erasure: la closure cattura l'IValidator<TProp> (interfaccia,
   // reference-counted, quindi tenuta in vita dalla lista) ed esegue la
   // validazione sul valore della proprieta' estratto come TValue.
   if Assigned(Validator) then
     FNestedValidators.Add(
-      function(Value: TValue; RuleSets: TArray<string>): IValidationResult
+      function(Entity: T; Value: TValue; RuleSets: TArray<string>): IValidationResult
       var
         RuleSetValidator: IValidatorWithRuleSets;
       begin
+        if Assigned(Condition) and not Condition(Entity) then
+          Exit(nil);
         // Un oggetto nidificato nil non viene validato (come in .NET); usare
         // NotNull separatamente se la presenza dell'oggetto e' obbligatoria.
         if Value.IsObject and (Value.AsObject = nil) then
@@ -768,7 +777,7 @@ function TRuleBuilder<T, TProp>.ValidateSingle(const TypedEntity: T; Entity: TOb
   Errors: TList<IValidationError>; const RuleSets: TArray<string>): Boolean;
 var
   Validator: IPropertyValidator;
-  Runner: TFunc<TValue, TArray<string>, IValidationResult>;
+  Runner: TFunc<T, TValue, TArray<string>, IValidationResult>;
   PropValue: TProp;
   ValueAsTValue: TValue;
 begin
@@ -797,7 +806,7 @@ begin
   // Validazione nidificata (SetValidator): gli errori figli vengono appiattiti
   // con prefisso sul nome della proprieta' padre (es. Sede.CAP).
   for Runner in FNestedValidators do
-    MergeChildErrors(Runner(ValueAsTValue, RuleSets), FPropertyName, Errors, Result);
+    MergeChildErrors(Runner(TypedEntity, ValueAsTValue, RuleSets), FPropertyName, Errors, Result);
 end;
 
 function TRuleBuilder<T, TProp>.ValidateForEach(const TypedEntity: T; Entity: TObject;
@@ -807,7 +816,7 @@ var
   Item: TProp;
   ItemValue: TValue;
   Validator: IPropertyValidator;
-  Runner: TFunc<TValue, TArray<string>, IValidationResult>;
+  Runner: TFunc<T, TValue, TArray<string>, IValidationResult>;
   ElemName: string;
   Index: Integer;
 begin
@@ -845,7 +854,7 @@ begin
 
     // SetValidator per elemento: errori figli prefissati con Prop[i].Sub
     for Runner in FNestedValidators do
-      MergeChildErrors(Runner(ItemValue, RuleSets), ElemName, Errors, Result);
+      MergeChildErrors(Runner(TypedEntity, ItemValue, RuleSets), ElemName, Errors, Result);
 
     Inc(Index);
   end;

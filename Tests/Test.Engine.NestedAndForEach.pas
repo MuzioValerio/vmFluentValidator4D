@@ -28,10 +28,19 @@ type
   TTestSetValidator = class
   private
     function IndirizzoValidator: IValidator<TIndirizzo>;
+    // Numero di errori su una persona con un Indirizzo non valido (Citta e CAP
+    // vuoti: due errori) dopo aver applicato Regola alla catena su 'Indirizzo'.
+    function ErroriConRegola(
+      const Regola: TProc<IRuleBuilder<TPersona, TIndirizzo>>): Integer;
   public
     [Test] procedure NidificatoValido_ParentValido;
     [Test] procedure NidificatoNonValido_ErroreConPrefissoSulNome;
     [Test] procedure NidificatoNil_VieneSaltato;
+    [Test] procedure WhenFalso_IlFiglioNonVieneValidato;
+    [Test] procedure WhenVero_IlFiglioVieneValidato;
+    [Test] procedure UnlessVero_IlFiglioNonVieneValidato;
+    [Test] procedure WhenDopoSetValidator_NonLoCondiziona;
+    [Test] procedure DueFigliConWhenDiversi_OgnunoUsaLaPropriaCondizione;
   end;
 
   [TestFixture]
@@ -43,6 +52,7 @@ type
     [Test] procedure SetValidatorPerElemento_NomeIndicizzatoConSottoproprieta;
     [Test] procedure CollezioneVuota_EValido;
     [Test] procedure PiuElementiNonValidi_UnErrorePerElemento;
+    [Test] procedure When_CondizionaIlFiglio_ERiceveIlPadre;
   end;
 
   [TestFixture]
@@ -67,6 +77,22 @@ begin
   V.RuleFor<string>('CAP',
     function(I: TIndirizzo): string begin Result := I.CAP; end).NotEmpty;
   Result := V;
+end;
+
+function TTestSetValidator.ErroriConRegola(
+  const Regola: TProc<IRuleBuilder<TPersona, TIndirizzo>>): Integer;
+var V: TValidator<TPersona>; P: TPersona;
+begin
+  V := TValidator<TPersona>.Create;
+  try
+    Regola(V.RuleFor<TIndirizzo>('Indirizzo'));
+    P := TPersona.Create;
+    try
+      P.Eta := 20;
+      P.Indirizzo := TIndirizzo.Create;
+      Result := Integer(Length(V.Validate(P).Errors));
+    finally P.Free; end;
+  finally V.Free; end;
 end;
 
 procedure TTestSetValidator.NidificatoValido_ParentValido;
@@ -125,6 +151,61 @@ begin
       Assert.IsTrue(Esito.IsValid);
     finally P.Free; end;
   finally V.Free; end;
+end;
+
+procedure TTestSetValidator.WhenFalso_IlFiglioNonVieneValidato;
+begin
+  Assert.AreEqual(0, ErroriConRegola(
+    procedure(R: IRuleBuilder<TPersona, TIndirizzo>)
+    begin
+      R.When(function(Per: TPersona): Boolean begin Result := Per.Eta > 50; end)
+        .SetValidator(IndirizzoValidator);
+    end));
+end;
+
+procedure TTestSetValidator.WhenVero_IlFiglioVieneValidato;
+begin
+  Assert.AreEqual(2, ErroriConRegola(
+    procedure(R: IRuleBuilder<TPersona, TIndirizzo>)
+    begin
+      R.When(function(Per: TPersona): Boolean begin Result := Per.Eta = 20; end)
+        .SetValidator(IndirizzoValidator);
+    end));
+end;
+
+procedure TTestSetValidator.UnlessVero_IlFiglioNonVieneValidato;
+begin
+  Assert.AreEqual(0, ErroriConRegola(
+    procedure(R: IRuleBuilder<TPersona, TIndirizzo>)
+    begin
+      R.Unless(function(Per: TPersona): Boolean begin Result := Per.Eta = 20; end)
+        .SetValidator(IndirizzoValidator);
+    end));
+end;
+
+procedure TTestSetValidator.WhenDopoSetValidator_NonLoCondiziona;
+begin
+  // Come per gli altri validatori: la condizione vale solo per cio' che segue.
+  Assert.AreEqual(2, ErroriConRegola(
+    procedure(R: IRuleBuilder<TPersona, TIndirizzo>)
+    begin
+      R.SetValidator(IndirizzoValidator)
+        .When(function(Per: TPersona): Boolean begin Result := Per.Eta > 50; end);
+    end));
+end;
+
+procedure TTestSetValidator.DueFigliConWhenDiversi_OgnunoUsaLaPropriaCondizione;
+begin
+  // Il primo figlio gira (2 errori), il secondo no: la condizione scritta dopo
+  // non deve sostituire quella del primo.
+  Assert.AreEqual(2, ErroriConRegola(
+    procedure(R: IRuleBuilder<TPersona, TIndirizzo>)
+    begin
+      R.When(function(Per: TPersona): Boolean begin Result := Per.Eta = 20; end)
+        .SetValidator(IndirizzoValidator)
+        .When(function(Per: TPersona): Boolean begin Result := Per.Eta > 50; end)
+        .SetValidator(IndirizzoValidator);
+    end));
 end;
 
 { TTestRuleForEach }
@@ -225,6 +306,29 @@ begin
       Assert.AreEqual('Amici[0].Nome', Esito.Errors[0].PropertyName);
       Assert.AreEqual('Amici[1].Nome', Esito.Errors[1].PropertyName);
     finally A1.Free; A0.Free; P.Free; end;
+  finally V.Free; end;
+end;
+
+procedure TTestRuleForEach.When_CondizionaIlFiglio_ERiceveIlPadre;
+var V: TValidator<TPersona>; P, A0: TPersona;
+begin
+  V := TValidator<TPersona>.Create;
+  try
+    V.RuleForEach<TPersona>('Amici',
+      function(Per: TPersona): TEnumerable<TPersona> begin Result := Per.Amici; end)
+      .When(function(Per: TPersona): Boolean begin Result := Per.Eta >= 18; end)
+      .SetValidator(PersonaValidator);
+    P := TPersona.Create;
+    A0 := TPersona.Create;
+    try
+      A0.Nome := '';
+      A0.Eta := 99; // l'eta' dell'elemento non conta: decide quella del padre
+      P.Amici.Add(A0);
+      P.Eta := 10;
+      Assert.IsTrue(V.Validate(P).IsValid);
+      P.Eta := 20;
+      Assert.IsFalse(V.Validate(P).IsValid);
+    finally A0.Free; P.Free; end;
   finally V.Free; end;
 end;
 

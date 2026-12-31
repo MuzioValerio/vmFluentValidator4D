@@ -47,10 +47,10 @@ RuleFor<string>('VatNumber')
   .NotEmpty;                                  // only for companies
 ```
 
-## Limits
+## Nested objects and collections
 
-- `When` and `Unless` **do not control `SetValidator`**: the child validator always runs if the
-  object is not `nil`.
+- The condition also controls `SetValidator`: when it is false, the child validator does not run.
+  In versions 1.0 and 1.1 the child always ran.
 - In a [`RuleForEach`](collections.md) the condition receives the parent entity, not the single
   element.
 

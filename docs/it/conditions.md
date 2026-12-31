@@ -47,10 +47,10 @@ RuleFor<string>('VatNumber')
   .NotEmpty;                                  // solo per le aziende
 ```
 
-## Limiti
+## Oggetti nidificati e collezioni
 
-- `When` e `Unless` **non controllano `SetValidator`**: il validatore figlio gira sempre, se
-  l'oggetto non è `nil`.
+- La condizione controlla anche `SetValidator`: quando è falsa, il validatore figlio non gira. Nelle
+  versioni 1.0 e 1.1 il figlio girava sempre.
 - In un [`RuleForEach`](collections.md) la condizione riceve l'entità padre, non il singolo elemento.
 
 ## Condizioni note alla creazione del validatore

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.1 (unreleased)
+
+### Fixed
+
+- `When` and `Unless` had no effect on `SetValidator`: the child validator ran even when the
+  condition was false. It is now skipped, in `RuleFor` and in `RuleForEach`.
+
+### Compatibility
+
+A rule that has `SetValidator` after `When` or `Unless` can now report fewer errors, because the child
+is no longer validated when the condition excludes it. To always validate the child, put
+`SetValidator` before the condition or in a separate `RuleFor`.
+
 ## 1.1 (2026-12-31)
 
 ### Added
