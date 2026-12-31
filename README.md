@@ -70,7 +70,7 @@ RuleFor<string>('Email')
 | | |
 |---|---|
 | Delphi | **10.4 Sydney or later**. Developed with Delphi 13 "Florence"; tested on 13 Florence; 1.0 also on 12 Athens. See [Delphi versions](#delphi-versions). |
-| Platform | **Win32** and **Win64** — 320 tests green on both. See [Platforms](#platforms). |
+| Platform | **Win32**, **Win64** and **Linux64** — 320 tests green on each. See [Platforms](#platforms). |
 | Dependencies | RTL only — nothing else to install |
 | Tests | DUnitX (the copy bundled with RAD Studio is enough) |
 
@@ -121,14 +121,14 @@ pointer-sized casts and no platform API call, so nothing in the design ties it t
 |---|---|
 | Win32 | **Verified** — 320 tests green; package and examples build. |
 | Win64 | **Verified** — 320 tests green; package and examples build. |
-| Linux64 | Compiles cleanly (every unit, `dcclinux64`); linking needs the Linux SDK deployed from the IDE. **Not yet tested** — the build scripts already accept `-Platform Linux64`. |
+| Linux64 | **Verified** — 320 tests green, built with Delphi 13 and the Ubuntu 24.04 SDK. Runtime package and examples not tried. |
 | macOS, Android, iOS | Untested. Nothing in the sources is known to prevent it. |
 
 One caveat worth knowing before porting: `TNumericComparisonValidator` and
-`TPrecisionScaleValidator` work through `Extended`, which is an 80-bit type only on Win32 —
-on Win64 and on every non-Intel target it is an alias for `Double`. The decimal-digit count
+`TPrecisionScaleValidator` work through `Extended`, which is wider than `Double` on Win32
+and Linux64, while on Win64 it is an alias for it. The decimal-digit count
 in `TPrecisionScaleValidator` (tolerance `1E-9`) is therefore the one place where behaviour
-could differ at the edges of precision. The suite passes on Win32 and Win64 as it stands.
+could differ at the edges of precision. The suite passes on Win32, Win64 and Linux64 as it stands.
 
 ## Installation
 

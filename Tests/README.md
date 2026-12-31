@@ -31,8 +31,12 @@ Per la documentazione della libreria vedi il [README in italiano](../README.it.m
 ```
 
 Le piattaforme accettate sono `Win32` (default), `Win64` e `Linux64`; l'output finisce sempre
-in `.\<Piattaforma>\Debug`. Linux64 compila tutte le unit ma il link richiede l'SDK Linux
-deployato dalla IDE, e non e' mai stato eseguito end-to-end.
+in `.\<Piattaforma>\Debug`. Per Linux64 serve anche l'SDK Linux importato dalla
+IDE; l'eseguibile va poi copiato e lanciato su una macchina Linux:
+
+```powershell
+.\build.ps1 -Platform Linux64 -LinuxSdk "$HOME\Documents\Embarcadero\Studio\SDKs\ubuntu24.04.sdk"
+```
 
 `build_tests.bat` e' l'equivalente cmd (aggiunge `-$O- -$W+ -$R+ -$Q+ -v`) e prende la
 piattaforma come primo argomento (`build_tests.bat Win64`). Entrambi rigenerano
@@ -128,4 +132,4 @@ finale.
 | 13 Florence Community Edition | Win32 e Win64 | IDE (F9 sul `.dproj`) | 320 verdi |
 | 12 Athens Community Edition | Win32 | IDE (F9 sul `.dproj`) | 249 verdi con la 1.0; 1.1 non provata |
 | 11 Alexandria, 10.4 Sydney | — | — | non ancora eseguita |
-| Linux64 | — | compila con `dcclinux64`, link non provato | non eseguita |
+| 13 Florence (`Studio\37.0`) | Linux64 | `build.ps1 -Platform Linux64 -LinuxSdk <cartella SDK>` (SDK Ubuntu 24.04), eseguita su un server Linux | 320 verdi |

@@ -2,6 +2,12 @@
 
 ## 1.1.1 (unreleased)
 
+### Added
+
+- Linux64 is now a verified platform: the whole test suite passes. `Tests/build.ps1` has a new
+  `-LinuxSdk` parameter for the folder of the Linux SDK.
+- Step-by-step documentation in `docs`, in English and Italian.
+
 ### Fixed
 
 - `When` and `Unless` had no effect on `SetValidator`: the child validator ran even when the

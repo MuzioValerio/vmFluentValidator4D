@@ -3,13 +3,15 @@
 #
 #   .\build.ps1                    # Win32 (default)
 #   .\build.ps1 -Platform Win64
-#   .\build.ps1 -Platform Linux64
+#   .\build.ps1 -Platform Linux64 -LinuxSdk "$HOME\Documents\Embarcadero\Studio\SDKs\ubuntu24.04.sdk"
 #
-# Win32 e Win64 sono verificati (249 test verdi su entrambi). Linux64 compila
-# tutte le unit ma il link richiede l'SDK Linux deployato dalla IDE
-# (Tools > Options > Deployment > SDK Manager): non e' mai stato eseguito
-# end-to-end da qui.
-param([ValidateSet('Win32', 'Win64', 'Linux64')][string]$Platform = 'Win32')
+# Linux64 compila tutte le unit, ma per il link serve l'SDK Linux importato dalla
+# IDE (Tools > Options > Deployment > SDK Manager): la sua cartella va passata con
+# -LinuxSdk. L'eseguibile va poi copiato ed eseguito su una macchina Linux.
+param(
+  [ValidateSet('Win32', 'Win64', 'Linux64')][string]$Platform = 'Win32',
+  [string]$LinuxSdk = ''
+)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -32,10 +34,19 @@ New-Item -ItemType Directory -Force "$OUT\dcu" | Out-Null
 if (-not (Test-Path ".\FluentValidatorTests.res")) {
   & $BRCC ".\FluentValidatorTests.rc" -fo".\FluentValidatorTests.res"
 }
+
+$sdkArgs = @()
+if ($Platform -eq 'Linux64' -and $LinuxSdk) {
+  $gcc = Get-ChildItem "$LinuxSdk\usr\lib\gcc\x86_64-linux-gnu" -Directory | Select-Object -Last 1
+  if (-not $gcc) { throw "SDK Linux non valido: $LinuxSdk" }
+  $sdkArgs = "--syslibroot:$LinuxSdk",
+    "--libpath:$($gcc.FullName);$LinuxSdk\usr\lib\x86_64-linux-gnu;$LinuxSdk\lib\x86_64-linux-gnu;$LinuxSdk\lib64;$LIB"
+}
+
 & $DCC FluentValidatorTests.dpr -B --no-config `
   "-NS$namespaces" `
   "-U$LIB;$DUNITX;..\src;..\src\Validators" `
   "-I$LIB" "-R$LIB" "-O$LIB" `
   "-E$OUT" "-NU$OUT\dcu" `
-  -DDEBUG -w-
+  -DDEBUG -w- $sdkArgs
 if ($LASTEXITCODE -ne 0) { throw "Build dei test per $Platform fallita (exit $LASTEXITCODE)" }
