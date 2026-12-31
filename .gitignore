@@ -5,6 +5,7 @@ __astcache/
 *.local
 *.identcache
 *.tvsconfig
+*.otares
 
 # Output di build
 [Ww]in32/
@@ -33,3 +34,6 @@ FluentValidatorTests.xml
 CLAUDE.md
 CLAUDE.local.md
 .claude/
+
+# Documenti di lavoro interni (piani di sviluppo): restano in locale
+PIANO-SVILUPPO-*.md
