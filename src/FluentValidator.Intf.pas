@@ -193,6 +193,9 @@ end;
   IRuleSetValidator<T> = interface(IValidator<T>)
     ['{960628EF-644D-44B1-AB3A-28365B3715C7}']
     function Validate(Entity: T; const RuleSets: TArray<string>): IValidationResult; overload;
+    // Sollevano EValidationException (unit FluentValidator) se ci sono errori.
+    procedure ValidateAndThrow(Entity: T); overload;
+    procedure ValidateAndThrow(Entity: T; const RuleSets: TArray<string>); overload;
   end;
 
   // Lato non generico della scelta dei RuleSet: il motore lo cerca con Supports
@@ -251,6 +254,12 @@ end;
     ['{B5127504-8638-4F0D-9E9A-9B844458046E}']
     function ValidateAll(Entity: TObject; Errors: TList<IValidationError>;
       const RuleSets: TArray<string>): Boolean; overload;
+  end;
+
+  // Regola che ne racchiude altre (IncludeRules) e decide da sola che cosa
+  // eseguire: il motore la chiama sempre, qualunque siano i RuleSet richiesti.
+  IIncludeRule = interface(IValidationRuleWithRuleSets)
+    ['{EEBCEE13-5617-47D7-A8E3-21CB7BB40F05}']
   end;
 
 implementation

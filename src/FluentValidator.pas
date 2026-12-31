@@ -68,6 +68,10 @@ type
     // girano solo se viene richiesto. Name puo' elencare piu' nomi ('A,B'). In
     // un RuleSet annidato vale il nome piu' interno, come in .NET.
     procedure RuleSet(const Name: string; const Define: TProc);
+    // Esegue anche le regole di un altro validatore della stessa entita', come
+    // se fossero scritte in questo punto. Non si chiama Include, come in .NET,
+    // perche' nasconderebbe la Include di System nelle sottoclassi.
+    procedure IncludeRules(Validator: IValidator<T>);
     function Validate(Entity: T): IValidationResult; overload; virtual; abstract;
   end;
 
@@ -228,6 +232,22 @@ type
 
   end;
 
+  // Regola creata da IncludeRules. Le regole incluse senza etichetta prendono i
+  // RuleSet in cui si trova IncludeRules; quelle etichettate tengono i propri.
+  TIncludeRule<T> = class(TInterfacedObject, IValidationRule, IValidationRuleWithRuleSets,
+    IIncludeRule)
+  private
+    FValidator: IValidator<T>;
+    FRuleSets: TArray<string>;
+  public
+    constructor Create(const Validator: IValidator<T>; const RuleSets: TArray<string>);
+    function Validate(Entity: TObject; out ErrorMessage: string): Boolean;
+    function ValidateAll(Entity: TObject; Errors: TList<IValidationError>): Boolean; overload;
+    function ValidateAll(Entity: TObject; Errors: TList<IValidationError>;
+      const RuleSets: TArray<string>): Boolean; overload;
+    function GetPropertyName: string;
+  end;
+
   TValidator<T> = class(TAbstractValidator<T>, IValidator<T>, IRuleSetValidator<T>,
     IValidatorWithRuleSets)
   private
@@ -248,6 +268,10 @@ type
     // quelle fuori da ogni RuleSet, TRuleSets.All le esegue tutte. Un elenco
     // vuoto equivale a Validate(Entity); un nome inesistente non e' un errore.
     function Validate(Entity: T; const RuleSets: TArray<string>): IValidationResult; overload; virtual;
+
+    // Come Validate, ma se ci sono errori sollevano EValidationException.
+    procedure ValidateAndThrow(Entity: T); overload;
+    procedure ValidateAndThrow(Entity: T; const RuleSets: TArray<string>); overload;
 
     // IValidatorWithRuleSets
     function ValidateValue(const Entity: TValue; const RuleSets: TArray<string>): IValidationResult;
@@ -287,6 +311,19 @@ type
     procedure AddError(const PropertyName, ErrorMessage: string; Severity: TValidationSeverity); overload;
     procedure AddError(const PropertyName, ErrorMessage: string; Severity: TValidationSeverity;
       const ErrorCode: string); overload;
+  end;
+
+  // Sollevata da ValidateAndThrow. Il messaggio elenca gli errori; il risultato
+  // completo resta disponibile in ValidationResult.
+  EValidationException = class(Exception)
+  private
+    FValidationResult: IValidationResult;
+  public
+    constructor Create(const AResult: IValidationResult);
+    // Solleva solo se AResult contiene errori. Serve anche con un IValidator<T>
+    // qualsiasi, che non ha ValidateAndThrow.
+    class procedure RaiseIfInvalid(const AResult: IValidationResult); static;
+    property ValidationResult: IValidationResult read FValidationResult;
   end;
 
 implementation
@@ -1023,6 +1060,107 @@ begin
   end;
 end;
 
+procedure TValidator<T>.ValidateAndThrow(Entity: T);
+begin
+  EValidationException.RaiseIfInvalid(Validate(Entity));
+end;
+
+procedure TValidator<T>.ValidateAndThrow(Entity: T; const RuleSets: TArray<string>);
+begin
+  EValidationException.RaiseIfInvalid(Validate(Entity, RuleSets));
+end;
+
+{ TIncludeRule<T> }
+
+constructor TIncludeRule<T>.Create(const Validator: IValidator<T>; const RuleSets: TArray<string>);
+begin
+  inherited Create;
+  FValidator := Validator;
+  FRuleSets := RuleSets;
+end;
+
+function TIncludeRule<T>.GetPropertyName: string;
+begin
+  Result := '';
+end;
+
+function TIncludeRule<T>.Validate(Entity: TObject; out ErrorMessage: string): Boolean;
+var
+  Errors: TList<IValidationError>;
+begin
+  ErrorMessage := '';
+  Errors := TList<IValidationError>.Create;
+  try
+    Result := ValidateAll(Entity, Errors);
+    if Errors.Count > 0 then
+      ErrorMessage := Errors[0].ErrorMessage;
+  finally
+    Errors.Free;
+  end;
+end;
+
+function TIncludeRule<T>.ValidateAll(Entity: TObject; Errors: TList<IValidationError>): Boolean;
+begin
+  Result := ValidateAll(Entity, Errors, nil);
+end;
+
+function TIncludeRule<T>.ValidateAll(Entity: TObject; Errors: TList<IValidationError>;
+  const RuleSets: TArray<string>): Boolean;
+var
+  TypedEntity: T;
+  Requested: TArray<string>;
+  RuleSetValidator: IValidatorWithRuleSets;
+  ChildResult: IValidationResult;
+  Name: string;
+begin
+  // Traduce la richiesta per il validatore incluso: le sue regole senza
+  // etichetta ('default') girano se e solo se girerebbe una regola scritta qui.
+  Requested := RuleSets;
+  if FRuleSets <> nil then
+  begin
+    Requested := nil;
+    for Name in RuleSets do
+      if not AnsiSameText(Name, TRuleSets.Default) then
+        Requested := Requested + [Name];
+    if TRuleSets.Matches(FRuleSets, RuleSets) then
+      Requested := Requested + [TRuleSets.Default];
+    // Un elenco vuoto significherebbe 'default', non "niente".
+    if Requested = nil then
+      Exit(True);
+  end;
+
+  TypedEntity := TValue.From<TObject>(Entity).AsType<T>;
+  if (Requested <> nil) and Supports(FValidator, IValidatorWithRuleSets, RuleSetValidator) then
+    ChildResult := RuleSetValidator.ValidateValue(TValue.From<T>(TypedEntity), Requested)
+  else if TRuleSets.Matches(nil, Requested) then
+    ChildResult := FValidator.Validate(TypedEntity)
+  else
+    Exit(True); // validatore scritto a mano: ha solo regole senza etichetta
+
+  Errors.AddRange(ChildResult.Errors);
+  Result := ChildResult.IsValid;
+end;
+
+{ EValidationException }
+
+constructor EValidationException.Create(const AResult: IValidationResult);
+var
+  Error: IValidationError;
+  Text: string;
+begin
+  Text := 'Validation failed:';
+  for Error in AResult.Errors do
+    Text := Text + sLineBreak + ' - ' + Error.PropertyName + ': ' + Error.ErrorMessage;
+  inherited Create(Text);
+  FValidationResult := AResult;
+end;
+
+class procedure EValidationException.RaiseIfInvalid(const AResult: IValidationResult);
+begin
+  if not AResult.IsValid then
+    raise EValidationException.Create(AResult);
+end;
+
 { TValidationError }
 
 constructor TValidationError.Create(const PropertyName, ErrorMessage: string;
@@ -1150,11 +1288,21 @@ begin
   end;
 end;
 
+procedure TAbstractValidator<T>.IncludeRules(Validator: IValidator<T>);
+begin
+  if Validator = nil then
+    raise EArgumentNilException.Create('IncludeRules: the validator must not be nil');
+  FRules.Add(TIncludeRule<T>.Create(Validator, FCurrentRuleSets));
+end;
+
 function TAbstractValidator<T>.RuleMatches(const Rule: IValidationRule;
   const RuleSets: TArray<string>): Boolean;
 var
   Names: TArray<string>;
 begin
+  if Supports(Rule, IIncludeRule) then
+    Exit(True);
+
   if not FRuleSetsByRule.TryGetValue(Rule, Names) then
     Names := nil;
   Result := TRuleSets.Matches(Names, RuleSets);

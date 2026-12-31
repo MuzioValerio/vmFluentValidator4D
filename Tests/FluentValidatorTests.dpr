@@ -91,7 +91,8 @@ uses
   Test.Engine.SeverityAndHooks in 'Test.Engine.SeverityAndHooks.pas',
   Test.Engine.RuleForRtti in 'Test.Engine.RuleForRtti.pas',
   Test.Engine.RuleSets in 'Test.Engine.RuleSets.pas',
-  Test.Engine.NamesAndCodes in 'Test.Engine.NamesAndCodes.pas';
+  Test.Engine.NamesAndCodes in 'Test.Engine.NamesAndCodes.pas',
+  Test.Engine.ThrowAndInclude in 'Test.Engine.ThrowAndInclude.pas';
 
 var
   Runner: ITestRunner;

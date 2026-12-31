@@ -301,6 +301,7 @@
         <DCCReference Include="Test.Engine.RuleForRtti.pas"/>
         <DCCReference Include="Test.Engine.RuleSets.pas"/>
         <DCCReference Include="Test.Engine.NamesAndCodes.pas"/>
+        <DCCReference Include="Test.Engine.ThrowAndInclude.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

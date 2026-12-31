@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Delphi](https://img.shields.io/badge/Delphi-10.4%2B-b0121a.svg)](#delphi-versions)
 [![Platform](https://img.shields.io/badge/platform-Win32%20%7C%20Win64-lightgrey.svg)](#requirements)
-[![Tests](https://img.shields.io/badge/tests-295%20passing-brightgreen.svg)](#tests)
+[![Tests](https://img.shields.io/badge/tests-311%20passing-brightgreen.svg)](#tests)
 
 🇮🇹 *Questo documento è disponibile anche [in italiano](README.it.md).*
 
@@ -68,7 +68,7 @@ RuleFor<string>('Email')
 | | |
 |---|---|
 | Delphi | **10.4 Sydney or later**. Developed with Delphi 13 "Florence"; tested on 13 Florence; 1.0 also on 12 Athens. See [Delphi versions](#delphi-versions). |
-| Platform | **Win32** and **Win64** — 295 tests green on both. See [Platforms](#platforms). |
+| Platform | **Win32** and **Win64** — 311 tests green on both. See [Platforms](#platforms). |
 | Dependencies | RTL only — nothing else to install |
 | Tests | DUnitX (the copy bundled with RAD Studio is enough) |
 
@@ -117,8 +117,8 @@ pointer-sized casts and no platform API call, so nothing in the design ties it t
 
 | Target | Status |
 |---|---|
-| Win32 | **Verified** — 295 tests green; package and examples build. |
-| Win64 | **Verified** — 295 tests green; package and examples build. |
+| Win32 | **Verified** — 311 tests green; package and examples build. |
+| Win64 | **Verified** — 311 tests green; package and examples build. |
 | Linux64 | Compiles cleanly (every unit, `dcclinux64`); linking needs the Linux SDK deployed from the IDE. **Not yet tested** — the build scripts already accept `-Platform Linux64`. |
 | macOS, Android, iOS | Untested. Nothing in the sources is known to prevent it. |
 
@@ -262,12 +262,14 @@ Five layers. Each one only knows about the layer above it through interfaces.
 │     RuleForEach<TItem>(Name, Get)  per-element rules; errors named Collection[i]     │
 │     RuleForObject(Name) .......... identity getter -> cross-field .Must              │
 │     RuleSet(Name, Proc) .......... rules that only run when the RuleSet is requested │
+│     IncludeRules(Validator) ...... reuses the rules of another IValidator<T>         │
 │                                                                                      │
 │   TRuleBuilder<T,TProp>   ONE object that is both the fluent builder AND the         │
 │                           executable rule (IRuleBuilder + IValidationRule)           │
 │                                                                                      │
 │   TValidator<T>           the class you subclass: global StopOnFirstFailure,         │
-│                           Cascade(mode), PreValidate(Entity, Result) hook            │
+│                           Cascade(mode), PreValidate(Entity, Result) hook,           │
+│                           ValidateAndThrow -> EValidationException                   │
 │                                                                                      │
 │   TBaseValidator          base of every leaf validator:                              │
 │                           IsValid(TValue) + GetMessageKey [+ GetMessageArgs]         │
@@ -579,6 +581,19 @@ Lines[1].Description: Description must not be empty
 
 An empty collection is valid.
 
+### `IncludeRules`: reuse rules for the same entity
+
+```pascal
+IncludeRules(TBaseCustomerValidator.Create);   // another IValidator<TCustomer>
+```
+
+Included rules run as if they were written at that point, and their errors have no prefix. Inside a
+`RuleSet`, included rules without a RuleSet take the current one, while those that already have one
+keep it. The included validator uses its own cascade and its own `PreValidate`.
+
+In .NET the method is called `Include`. The name differs here because it would hide Delphi's
+`Include` for sets inside every validator.
+
 ## RuleSets: different rules per scenario
 
 A RuleSet groups rules that only run when requested, so the same entity can have different checks
@@ -682,6 +697,21 @@ begin
 end;
 ```
 
+### `ValidateAndThrow`: an exception instead of the result
+
+```pascal
+Validator.ValidateAndThrow(Customer);                 // raises EValidationException if there are errors
+Validator.ValidateAndThrow(Customer, ['Insert']);     // same, with RuleSets
+```
+
+The exception message lists the errors, and `E.ValidationResult` holds the full result. Like
+`IsValid`, a single `svWarning` is enough to trigger it. The method is on `TValidator<T>` and on
+`IRuleSetValidator<T>`; with any `IValidator<T>` you get the same effect like this:
+
+```pascal
+EValidationException.RaiseIfInvalid(Validator.Validate(Customer));
+```
+
 ## Writing your own validator
 
 A leaf validator subclasses `TBaseValidator` and implements `IsValid` plus `GetMessageKey`
@@ -758,7 +788,7 @@ Or open any `.dproj` in RAD Studio and press F9.
 
 ## Tests
 
-295 DUnitX tests, all green. The suite compiles against the DUnitX copy bundled with RAD Studio
+311 DUnitX tests, all green. The suite compiles against the DUnitX copy bundled with RAD Studio
 (`$(BDS)\source\DUnitX`), so there is nothing to install via GetIt.
 
 ```powershell

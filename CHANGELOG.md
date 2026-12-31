@@ -12,6 +12,14 @@
   reported by the error.
 - `WithErrorCode` sets a stable, language-independent error code, read with
   `TValidationError.CodeOf(Error)` or `IValidationErrorWithCode`. The default is the message key.
+- `ValidateAndThrow` raises `EValidationException` when there are errors;
+  `EValidationException.RaiseIfInvalid(Result)` does the same for any `IValidator<T>`.
+- `IncludeRules` runs the rules of another validator for the same entity (`Include` in .NET).
+
+### Fixed
+
+- The runtime package project did not declare the BPL suffix, so the IDE looked for
+  `vmFluentValidator.bpl` instead of, for example, `vmFluentValidator370.bpl`.
 
 ### Compatibility
 
