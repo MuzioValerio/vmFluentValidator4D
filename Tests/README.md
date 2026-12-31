@@ -125,7 +125,7 @@ finale.
 | Delphi | Piattaforma | Come | Esito |
 |---|---|---|---|
 | 13 Florence (`Studio\37.0`) | Win32 e Win64 | `build.ps1` (`dcc32` / `dcc64`) e MSBuild sul `.dproj` | 320 verdi con `build.ps1`; MSBuild provato con la 1.0 |
-| 13 Florence Community Edition | Win32 e Win64 | IDE (F9 sul `.dproj`) | 311 verdi (con la 1.1) |
+| 13 Florence Community Edition | Win32 e Win64 | IDE (F9 sul `.dproj`) | 320 verdi |
 | 12 Athens Community Edition | Win32 | IDE (F9 sul `.dproj`) | 249 verdi con la 1.0; 1.1 non provata |
 | 11 Alexandria, 10.4 Sydney | — | — | non ancora eseguita |
 | Linux64 | — | compila con `dcclinux64`, link non provato | non eseguita |
