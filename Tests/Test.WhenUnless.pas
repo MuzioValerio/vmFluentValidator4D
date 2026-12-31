@@ -45,6 +45,10 @@ uses
 type
   [TestFixture]
   TTestWhenUnless = class
+  private
+    // Codici degli errori, separati da virgola, dati dalla catena Regola su un
+    // Nome vuoto.
+    function CodiciConRegola(const Regola: TProc<IRuleBuilder<TPersona, string>>): string;
   public
     [Test]
     procedure When_ConCondizioneVera_LaRegolaVieneEseguita;
@@ -64,11 +68,45 @@ type
     procedure When_ComportamentoSticky_SiApplicaAncheAlleRegoleSuccessiveNellaStessaCatena;
     [Test]
     procedure When_NonInfluenzaUnaRuleForDiversaPerUnaAltraProprieta;
+    [Test]
+    procedure DueWhen_PrimaVeraSecondaFalsa_GiraSoloIlPrimoValidatore;
+    [Test]
+    procedure DueWhen_PrimaFalsaSecondaVera_GiraSoloIlSecondoValidatore;
+    [Test]
+    procedure UnlessDopoWhen_OgnunoUsaLaPropriaCondizione;
   end;
 
 implementation
 
 { TTestWhenUnless }
+
+function TTestWhenUnless.CodiciConRegola(
+  const Regola: TProc<IRuleBuilder<TPersona, string>>): string;
+var
+  V: TValidator<TPersona>;
+  P: TPersona;
+  Errore: IValidationError;
+begin
+  Result := '';
+  V := TValidator<TPersona>.Create;
+  try
+    Regola(V.RuleFor<string>('Nome'));
+    P := TPersona.Create;
+    try
+      P.Nome := '';
+      for Errore in V.Validate(P).Errors do
+      begin
+        if Result <> '' then
+          Result := Result + ',';
+        Result := Result + TValidationError.CodeOf(Errore);
+      end;
+    finally
+      P.Free;
+    end;
+  finally
+    V.Free;
+  end;
+end;
 
 procedure TTestWhenUnless.When_ConCondizioneVera_LaRegolaVieneEseguita;
 var
@@ -364,6 +402,45 @@ begin
   finally
     V.Free;
   end;
+end;
+
+procedure TTestWhenUnless.DueWhen_PrimaVeraSecondaFalsa_GiraSoloIlPrimoValidatore;
+begin
+  // Nome e' vuoto: NotEmpty e MinLength fallirebbero entrambi, se eseguiti.
+  Assert.AreEqual('NotEmpty', CodiciConRegola(
+    procedure(R: IRuleBuilder<TPersona, string>)
+    begin
+      R.When(function(Persona: TPersona): Boolean begin Result := True; end)
+        .NotEmpty
+        .When(function(Persona: TPersona): Boolean begin Result := False; end)
+        .MinLength(3);
+    end));
+end;
+
+procedure TTestWhenUnless.DueWhen_PrimaFalsaSecondaVera_GiraSoloIlSecondoValidatore;
+begin
+  // Nome e' vuoto: NotEmpty e MinLength fallirebbero entrambi, se eseguiti.
+  Assert.AreEqual('MinLength', CodiciConRegola(
+    procedure(R: IRuleBuilder<TPersona, string>)
+    begin
+      R.When(function(Persona: TPersona): Boolean begin Result := False; end)
+        .NotEmpty
+        .When(function(Persona: TPersona): Boolean begin Result := True; end)
+        .MinLength(3);
+    end));
+end;
+
+procedure TTestWhenUnless.UnlessDopoWhen_OgnunoUsaLaPropriaCondizione;
+begin
+  // Nome e' vuoto: NotEmpty e MinLength fallirebbero entrambi, se eseguiti.
+  Assert.AreEqual('NotEmpty', CodiciConRegola(
+    procedure(R: IRuleBuilder<TPersona, string>)
+    begin
+      R.When(function(Persona: TPersona): Boolean begin Result := True; end)
+        .NotEmpty
+        .Unless(function(Persona: TPersona): Boolean begin Result := True; end)
+        .MinLength(3);
+    end));
 end;
 
 initialization

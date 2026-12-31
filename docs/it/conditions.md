@@ -32,7 +32,8 @@ RuleFor<string>('Surname')
 
 - **La condizione va prima dei validatori che controlla.** In `.NotEmpty.When(...)` la condizione non
   ha effetto su `NotEmpty`. In .NET è diverso.
-- **Resta attiva fino alla fine della catena.** Per aggiungere una regola senza condizione, scrivi un
+- **Resta attiva fino alla condizione successiva o alla fine della catena.** Un secondo `When` o
+  `Unless` sostituisce il primo per i validatori che lo seguono; i due non si sommano. Per aggiungere una regola senza condizione, scrivi un
   altro `RuleFor` sullo stesso membro:
 
 ```pascal

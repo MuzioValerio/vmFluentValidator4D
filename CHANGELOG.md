@@ -6,12 +6,19 @@
 
 - `When` and `Unless` had no effect on `SetValidator`: the child validator ran even when the
   condition was false. It is now skipped, in `RuleFor` and in `RuleForEach`.
+- With two or more `When` / `Unless` in the same chain, every conditional validator used the last
+  condition, so an invalid value could be accepted. Each validator now uses the condition that
+  precedes it.
 
 ### Compatibility
 
 A rule that has `SetValidator` after `When` or `Unless` can now report fewer errors, because the child
 is no longer validated when the condition excludes it. To always validate the child, put
 `SetValidator` before the condition or in a separate `RuleFor`.
+
+A chain with more than one `When` or `Unless` can report different errors, more or fewer, because the
+validators written before the last condition now follow their own. Chains with a single condition are
+not affected.
 
 ## 1.1 (2026-12-31)
 

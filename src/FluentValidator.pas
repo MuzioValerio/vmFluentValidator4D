@@ -428,13 +428,18 @@ begin
 end;
 
 procedure TRuleBuilder<T, TProp>.AddValidator(Validator: IPropertyValidator);
+var
+  Condition: TFunc<T, Boolean>;
 begin
-  if Assigned(FCurrentCondition) then
+  // Copia locale: la closure catturerebbe Self, e leggerebbe FCurrentCondition
+  // solo durante la validazione, quando vale gia' l'ultimo When/Unless.
+  Condition := FCurrentCondition;
+  if Assigned(Condition) then
   begin
     var ConditionalValidator := TWhen.Create(
       function(Entity: TObject): Boolean
       begin
-        Result := FCurrentCondition(TValue.From<TObject>(Entity).AsType<T>);
+        Result := Condition(TValue.From<TObject>(Entity).AsType<T>);
       end,
       Validator
     );
