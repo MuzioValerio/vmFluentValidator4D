@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Delphi](https://img.shields.io/badge/Delphi-10.4%2B-b0121a.svg)](#delphi-versions)
 [![Platform](https://img.shields.io/badge/platform-Win32%20%7C%20Win64-lightgrey.svg)](#requirements)
-[![Tests](https://img.shields.io/badge/tests-249%20passing-brightgreen.svg)](#tests)
+[![Tests](https://img.shields.io/badge/tests-272%20passing-brightgreen.svg)](#tests)
 
 🇮🇹 *Questo documento è disponibile anche [in italiano](README.it.md).*
 
@@ -34,6 +34,7 @@ RuleFor<string>('Email')
 - [Messages and localization](#messages-and-localization)
 - [Conditional rules: When / Unless](#conditional-rules-when--unless)
 - [Nested objects and collections](#nested-objects-and-collections)
+- [RuleSets: different rules per scenario](#rulesets-different-rules-per-scenario)
 - [Severity, cascade and PreValidate](#severity-cascade-and-prevalidate)
 - [Writing your own validator](#writing-your-own-validator)
 - [Examples](#examples)
@@ -57,6 +58,7 @@ RuleFor<string>('Email')
   is one subclass and one `RegisterLanguage` call — no change to the library.
 - **Nested objects and collections.** `SetValidator` composes validators and flattens child
   errors as `Parent.Child`; `RuleForEach` names elements `Collection[i]`.
+- **RuleSets.** Same entity, different checks per scenario: `Validate(Customer, ['Insert'])`.
 - **Conditional rules** (`When` / `Unless`), **error severity** (`svError` / `svWarning`),
   **cascade modes** and a **`PreValidate`** hook.
 - **Zero dependencies.** Plain RTL only. Source-level consumption, or an optional runtime package.
@@ -65,8 +67,8 @@ RuleFor<string>('Email')
 
 | | |
 |---|---|
-| Delphi | **10.4 Sydney or later**. Developed with Delphi 13 "Florence"; tested on 13 Florence and 12 Athens. See [Delphi versions](#delphi-versions). |
-| Platform | **Win32** and **Win64** — 249 tests green on both. See [Platforms](#platforms). |
+| Delphi | **10.4 Sydney or later**. Developed with Delphi 13 "Florence"; tested on 13 Florence; 1.0 also on 12 Athens. See [Delphi versions](#delphi-versions). |
+| Platform | **Win32** and **Win64** — 272 tests green on both. See [Platforms](#platforms). |
 | Dependencies | RTL only — nothing else to install |
 | Tests | DUnitX (the copy bundled with RAD Studio is enough) |
 
@@ -74,8 +76,8 @@ RuleFor<string>('Email')
 
 | Version | Status |
 |---|---|
-| 13 Florence (`Studio\37.0`) | **Verified** — the library is developed, built and tested with it. |
-| 12 Athens (`Studio\23.0`) | **Verified** — 249 tests green; library, runtime package and examples built with 12 Athens Community Edition. |
+| 13 Florence (`Studio\37.0`) | **Verified** — the library is developed, built and tested with it, Community Edition included. |
+| 12 Athens (`Studio\23.0`) | **Verified with 1.0** (249 tests green); 1.1 has not been tested on this version. Library, runtime package and examples built with 12 Athens Community Edition. |
 | 11 Alexandria (`Studio\22.0`) | Supported by source analysis. |
 | 10.4 Sydney (`Studio\21.0`) | Supported by source analysis. |
 | 10.3 Rio and earlier | Not supported. |
@@ -115,8 +117,8 @@ pointer-sized casts and no platform API call, so nothing in the design ties it t
 
 | Target | Status |
 |---|---|
-| Win32 | **Verified** — 249 tests green; package and examples build. |
-| Win64 | **Verified** — 249 tests green; package and examples build. |
+| Win32 | **Verified** — 272 tests green; package and examples build. |
+| Win64 | **Verified** — 272 tests green; package and examples build. |
 | Linux64 | Compiles cleanly (every unit, `dcclinux64`); linking needs the Linux SDK deployed from the IDE. **Not yet tested** — the build scripts already accept `-Platform Linux64`. |
 | macOS, Android, iOS | Untested. Nothing in the sources is known to prevent it. |
 
@@ -242,6 +244,7 @@ Five layers. Each one only knows about the layer above it through interfaces.
 │ 1. CONTRACTS      src\FluentValidator.Intf.pas                                       │
 │                                                                                      │
 │   IValidator<T> ................ Validate(Entity): IValidationResult                 │
+│   IRuleSetValidator<T> ......... + Validate(Entity, RuleSets)                        │
 │   IRuleBuilder<T,TProp> ........ the whole fluent surface (NotEmpty, MaxLength, ...) │
 │   IRuleBuilderOptions<T,TProp> . adds WithMessage / WithSeverity / Cascade           │
 │   IValidationRule .............. TYPE-ERASURE BOUNDARY: hides TProp from the engine  │
@@ -258,6 +261,7 @@ Five layers. Each one only knows about the layer above it through interfaces.
 │     RuleFor<TProp>(Name, Getter) . explicit getter (non-class T, computed values)    │
 │     RuleForEach<TItem>(Name, Get)  per-element rules; errors named Collection[i]     │
 │     RuleForObject(Name) .......... identity getter -> cross-field .Must              │
+│     RuleSet(Name, Proc) .......... rules that only run when the RuleSet is requested │
 │                                                                                      │
 │   TRuleBuilder<T,TProp>   ONE object that is both the fluent builder AND the         │
 │                           executable rule (IRuleBuilder + IValidationRule)           │
@@ -316,7 +320,9 @@ flowchart TD
     A["Validator.Validate(Entity)"] --> B{"PreValidate(Entity, Result)"}
     B -- "False" --> Z["return Result as-is<br/>(e.g. nil entity handled cleanly)"]
     B -- "True" --> C["for each IValidationRule"]
-    C --> D["read the property value<br/>(RTTI getter or explicit getter)<br/>→ TValue"]
+    C --> RS{"rule in the<br/>requested RuleSets?"}
+    RS -- "no" --> C
+    RS -- "yes" --> D["read the property value<br/>(RTTI getter or explicit getter)<br/>→ TValue"]
     D --> E{"RuleForEach?"}
     E -- "yes" --> F["for each element<br/>name = Prop[i]"]
     E -- "no" --> G["name = Prop"]
@@ -546,6 +552,61 @@ Lines[1].Description: Description must not be empty
 
 An empty collection is valid.
 
+## RuleSets: different rules per scenario
+
+A RuleSet groups rules that only run when requested, so the same entity can have different checks
+on insert and on update, or as a draft and when issued.
+
+```pascal
+constructor TCustomerValidator.Create;
+begin
+  inherited Create;
+  RuleFor<string>('CompanyName').NotEmpty;          // outside every RuleSet
+
+  RuleSet('Insert',
+    procedure
+    begin
+      RuleFor<string>('VatNumber').NotEmpty.Length(11, 11);
+    end);
+
+  RuleSet('Update',
+    procedure
+    begin
+      RuleFor<Integer>('Id').GreaterThan(0);
+    end);
+end;
+```
+
+RuleSets are chosen when validating:
+
+```pascal
+var
+  Validator: IRuleSetValidator<TCustomer>;
+...
+Validator := TCustomerValidator.Create;
+Res := Validator.Validate(Customer);                                  // only the rules outside RuleSets
+Res := Validator.Validate(Customer, ['Insert']);                      // only the RuleSet
+Res := Validator.Validate(Customer, ['Insert', TRuleSets.Default]);   // RuleSet + rules outside RuleSets
+Res := Validator.Validate(Customer, [TRuleSets.All]);                 // everything
+```
+
+`IRuleSetValidator<T>` is `IValidator<T>` plus the RuleSet overload. `IValidator<T>` itself is
+unchanged, so hand-written implementations keep compiling. The overload is also available on a
+`TValidator<T>` class variable.
+
+- `TRuleSets.Default` is `'default'` and `TRuleSets.All` is `'*'`; the plain strings work too.
+- Names are case-insensitive. `RuleSet('A,B', ...)` puts the rules in two RuleSets; if both are
+  requested, each rule still runs once.
+- In a nested `RuleSet` the innermost name wins.
+- Child validators (`SetValidator`, also inside `RuleForEach`) **inherit** the parent's request.
+
+> ⚠️ **Requesting a RuleSet alone leaves out the rules outside RuleSets**, in the parent and in its
+> children. With `['Insert']`, a `SetValidator` rule declared outside RuleSets does not run, so the
+> child is not validated. Add `TRuleSets.Default` when you want those rules too.
+
+> ⚠️ **An unknown name is not an error**, as in .NET: no rule runs and the result is valid.
+> Declaring RuleSet names as constants is a good idea.
+
 ## Severity, cascade and PreValidate
 
 ```pascal
@@ -670,7 +731,7 @@ Or open any `.dproj` in RAD Studio and press F9.
 
 ## Tests
 
-249 DUnitX tests, all green. The suite compiles against the DUnitX copy bundled with RAD Studio
+272 DUnitX tests, all green. The suite compiles against the DUnitX copy bundled with RAD Studio
 (`$(BDS)\source\DUnitX`), so there is nothing to install via GetIt.
 
 ```powershell

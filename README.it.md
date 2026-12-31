@@ -5,7 +5,7 @@
 [![Licenza](https://img.shields.io/badge/licenza-Apache%202.0-blue.svg)](LICENSE)
 [![Delphi](https://img.shields.io/badge/Delphi-10.4%2B-b0121a.svg)](#versioni-di-delphi)
 [![Piattaforma](https://img.shields.io/badge/piattaforma-Win32%20%7C%20Win64-lightgrey.svg)](#requisiti)
-[![Test](https://img.shields.io/badge/test-249%20verdi-brightgreen.svg)](#test)
+[![Test](https://img.shields.io/badge/test-272%20verdi-brightgreen.svg)](#test)
 
 🇬🇧 *This document is also available [in English](README.md).*
 
@@ -34,6 +34,7 @@ RuleFor<string>('Email')
 - [Messaggi e localizzazione](#messaggi-e-localizzazione)
 - [Regole condizionali: When / Unless](#regole-condizionali-when--unless)
 - [Oggetti nidificati e collezioni](#oggetti-nidificati-e-collezioni)
+- [RuleSet: regole diverse per scenario](#ruleset-regole-diverse-per-scenario)
 - [Gravità, cascade e PreValidate](#gravità-cascade-e-prevalidate)
 - [Scrivere un validatore proprio](#scrivere-un-validatore-proprio)
 - [Esempi](#esempi)
@@ -58,6 +59,8 @@ RuleFor<string>('Email')
   la libreria.
 - **Oggetti nidificati e collezioni.** `SetValidator` compone i validatori e appiattisce gli
   errori figli come `Padre.Figlio`; `RuleForEach` nomina gli elementi `Collezione[i]`.
+- **RuleSet.** La stessa entità, controlli diversi per scenario:
+  `Validate(Cliente, ['Inserimento'])`.
 - **Regole condizionali** (`When` / `Unless`), **gravità** degli errori (`svError` / `svWarning`),
   **modalità di cascata** e un hook **`PreValidate`**.
 - **Nessuna dipendenza.** Solo la RTL. Consumo a livello sorgente, oppure package runtime
@@ -67,8 +70,8 @@ RuleFor<string>('Email')
 
 | | |
 |---|---|
-| Delphi | **10.4 Sydney o successivo**. Sviluppata con Delphi 13 "Florence"; testata su 13 Florence e 12 Athens. Vedi [Versioni di Delphi](#versioni-di-delphi). |
-| Piattaforma | **Win32** e **Win64** — 249 test verdi su entrambe. Vedi [Piattaforme](#piattaforme). |
+| Delphi | **10.4 Sydney o successivo**. Sviluppata con Delphi 13 "Florence"; testata su 13 Florence; la 1.0 anche su 12 Athens. Vedi [Versioni di Delphi](#versioni-di-delphi). |
+| Piattaforma | **Win32** e **Win64** — 272 test verdi su entrambe. Vedi [Piattaforme](#piattaforme). |
 | Dipendenze | solo RTL — non c'è nient'altro da installare |
 | Test | DUnitX (basta la copia inclusa in RAD Studio) |
 
@@ -76,8 +79,8 @@ RuleFor<string>('Email')
 
 | Versione | Stato |
 |---|---|
-| 13 Florence (`Studio\37.0`) | **Verificata** — è la versione con cui la libreria viene sviluppata, compilata e testata. |
-| 12 Athens (`Studio\23.0`) | **Verificata** — 249 test verdi; libreria, package runtime ed esempi compilati con 12 Athens Community Edition. |
+| 13 Florence (`Studio\37.0`) | **Verificata** — è la versione con cui la libreria viene sviluppata, compilata e testata, anche in Community Edition. |
+| 12 Athens (`Studio\23.0`) | **Verificata con la 1.0** (249 test verdi); la 1.1 non è stata provata su questa versione. Libreria, package runtime ed esempi compilati con 12 Athens Community Edition. |
 | 11 Alexandria (`Studio\22.0`) | Supportata in base all'analisi dei sorgenti. |
 | 10.4 Sydney (`Studio\21.0`) | Supportata in base all'analisi dei sorgenti. |
 | 10.3 Rio e precedenti | Non supportate. |
@@ -120,8 +123,8 @@ progetto, la lega a Windows.
 
 | Target | Stato |
 |---|---|
-| Win32 | **Verificata** — 249 test verdi; package ed esempi compilano. |
-| Win64 | **Verificata** — 249 test verdi; package ed esempi compilano. |
+| Win32 | **Verificata** — 272 test verdi; package ed esempi compilano. |
+| Win64 | **Verificata** — 272 test verdi; package ed esempi compilano. |
 | Linux64 | Compila pulito (tutte le unit, `dcclinux64`); il link richiede l'SDK Linux deployato dalla IDE. **Non ancora testata** — gli script di build accettano già `-Platform Linux64`. |
 | macOS, Android, iOS | Non testate. Nulla nei sorgenti risulta impedirle. |
 
@@ -247,6 +250,7 @@ Cinque livelli. Ognuno conosce quello sopra soltanto attraverso le interfacce.
 │ 1. CONTRATTI      src\FluentValidator.Intf.pas                                       │
 │                                                                                      │
 │   IValidator<T> ................ Validate(Entity): IValidationResult                 │
+│   IRuleSetValidator<T> ......... + Validate(Entity, RuleSets)                        │
 │   IRuleBuilder<T,TProp> ........ l'intera superficie fluent (NotEmpty, MaxLength...) │
 │   IRuleBuilderOptions<T,TProp> . aggiunge WithMessage / WithSeverity / Cascade       │
 │   IValidationRule .............. CONFINE DI TYPE ERASURE: nasconde TProp al motore   │
@@ -263,6 +267,7 @@ Cinque livelli. Ognuno conosce quello sopra soltanto attraverso le interfacce.
 │     RuleFor<TProp>(Nome, Getter) . getter esplicito (T non classe, valori calcolati) │
 │     RuleForEach<TItem>(Nome, Get)  regole per elemento; errori Collezione[i]         │
 │     RuleForObject(Nome) .......... getter identita' -> .Must cross-field             │
+│     RuleSet(Nome, Proc) .......... regole eseguite solo se il RuleSet e' richiesto   │
 │                                                                                      │
 │   TRuleBuilder<T,TProp>   UN SOLO oggetto che e' insieme il builder fluent E la      │
 │                           regola eseguibile (IRuleBuilder + IValidationRule)         │
@@ -321,7 +326,9 @@ flowchart TD
     A["Validator.Validate(Entity)"] --> B{"PreValidate(Entity, Result)"}
     B -- "False" --> Z["restituisce il Result così com'è<br/>(es. entity nil gestita senza eccezioni)"]
     B -- "True" --> C["per ogni IValidationRule"]
-    C --> D["legge il valore della proprietà<br/>(getter RTTI o getter esplicito)<br/>→ TValue"]
+    C --> RS{"la regola appartiene<br/>ai RuleSet richiesti?"}
+    RS -- "no" --> C
+    RS -- "sì" --> D["legge il valore della proprietà<br/>(getter RTTI o getter esplicito)<br/>→ TValue"]
     D --> E{"RuleForEach?"}
     E -- "sì" --> F["per ogni elemento<br/>nome = Prop[i]"]
     E -- "no" --> G["nome = Prop"]
@@ -551,6 +558,63 @@ Righe[1].Descrizione: Descrizione must not be empty
 
 Una collezione vuota è valida.
 
+## RuleSet: regole diverse per scenario
+
+Un RuleSet raggruppa regole che girano solo quando vengono richieste: la stessa entità può avere
+controlli diversi in inserimento e in aggiornamento, in bozza e in emissione.
+
+```pascal
+constructor TClienteValidator.Create;
+begin
+  inherited Create;
+  RuleFor<string>('RagioneSociale').NotEmpty;       // fuori da ogni RuleSet
+
+  RuleSet('Inserimento',
+    procedure
+    begin
+      RuleFor<string>('PartitaIva').NotEmpty.Length(11, 11);
+    end);
+
+  RuleSet('Aggiornamento',
+    procedure
+    begin
+      RuleFor<Integer>('Id').GreaterThan(0);
+    end);
+end;
+```
+
+I RuleSet si scelgono al momento di validare:
+
+```pascal
+var
+  Validator: IRuleSetValidator<TCliente>;
+...
+Validator := TClienteValidator.Create;
+Res := Validator.Validate(Cliente);                                        // solo le regole fuori dai RuleSet
+Res := Validator.Validate(Cliente, ['Inserimento']);                       // solo il RuleSet
+Res := Validator.Validate(Cliente, ['Inserimento', TRuleSets.Default]);    // RuleSet + regole fuori dai RuleSet
+Res := Validator.Validate(Cliente, [TRuleSets.All]);                       // tutto
+```
+
+`IRuleSetValidator<T>` è `IValidator<T>` con in più l'overload per i RuleSet. `IValidator<T>` non è
+cambiata, quindi le implementazioni scritte a mano continuano a compilare. L'overload è disponibile
+anche su una variabile di classe `TValidator<T>`.
+
+- `TRuleSets.Default` vale `'default'` e `TRuleSets.All` vale `'*'`: si possono usare anche le
+  stringhe.
+- I nomi non distinguono maiuscole e minuscole. `RuleSet('A,B', ...)` mette le regole in due
+  RuleSet; se vengono richiesti entrambi, ogni regola gira una volta sola.
+- In un `RuleSet` annidato vale il nome più interno.
+- I validatori figli (`SetValidator`, anche dentro `RuleForEach`) **ereditano** la richiesta del
+  padre.
+
+> ⚠️ **Un RuleSet richiesto da solo esclude le regole fuori dai RuleSet**, nel padre e nei figli.
+> Con `['Inserimento']` una regola `SetValidator` dichiarata fuori dai RuleSet non gira, e quindi
+> il figlio non viene validato. Aggiungi `TRuleSets.Default` quando vuoi anche quelle regole.
+
+> ⚠️ **Un nome inesistente non è un errore**, come in .NET: non gira nessuna regola e il risultato
+> è valido. Conviene dichiarare i nomi dei RuleSet come costanti.
+
 ## Gravità, cascade e PreValidate
 
 ```pascal
@@ -677,7 +741,7 @@ Oppure apri un qualsiasi `.dproj` in RAD Studio e premi F9.
 
 ## Test
 
-249 test DUnitX, tutti verdi. La suite compila contro la copia di DUnitX inclusa in RAD Studio
+272 test DUnitX, tutti verdi. La suite compila contro la copia di DUnitX inclusa in RAD Studio
 (`$(BDS)\source\DUnitX`), quindi non serve installare nulla via GetIt.
 
 ```powershell

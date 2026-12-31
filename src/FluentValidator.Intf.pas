@@ -55,6 +55,25 @@ type
   //  - emStrict: controllo strutturale severo di parte locale e dominio.
   TEmailMode = (emSimple, emStrict);
 
+  // Nomi speciali dei RuleSet e regole di confronto. I nomi non distinguono
+  // maiuscole e minuscole; una stringa puo' contenerne piu' d'uno, separati da
+  // virgola o punto e virgola ('Inserimento,Aggiornamento').
+  TRuleSets = record
+  public const
+    // Le regole dichiarate fuori da ogni RuleSet.
+    Default = 'default';
+    // Tutte le regole, dentro e fuori i RuleSet.
+    All = '*';
+  public
+    // Separa i nomi multipli, toglie gli spazi ai bordi e scarta i vuoti.
+    class function Normalize(const Names: TArray<string>): TArray<string>; static;
+    class function Contains(const Names: TArray<string>; const Name: string): Boolean; static;
+    // True se una regola con le etichette RuleNames va eseguita quando sono
+    // richiesti i RuleSet Requested (entrambi gia' normalizzati). Nessuna
+    // etichetta equivale a 'default', e cosi' nessuna richiesta.
+    class function Matches(const RuleNames, Requested: TArray<string>): Boolean; static;
+  end;
+
   // 1. Validatore base come interfaccia
   IPropertyValidator = interface
   ['{8E4F2D1A-3B5C-4E7F-9A1B-2C3D4E5F6A7B}']
@@ -154,7 +173,24 @@ end;
   // 5. Validator per l'entity
   IValidator<T> = interface
     ['{C5D4E3F2-A1B2-4C3D-9E8F-7A6B5C4D3E2F}']
-    function Validate(Entity: T): IValidationResult;
+    function Validate(Entity: T): IValidationResult; overload;
+  end;
+
+  // Come IValidator<T>, con la scelta dei RuleSet. E' un'interfaccia separata
+  // perche' aggiungere un metodo a IValidator<T> romperebbe chi la implementa a
+  // mano. Va usata come tipo della variabile; per interrogare un validatore a
+  // runtime c'e' IValidatorWithRuleSets, che non e' generica.
+  IRuleSetValidator<T> = interface(IValidator<T>)
+    ['{960628EF-644D-44B1-AB3A-28365B3715C7}']
+    function Validate(Entity: T; const RuleSets: TArray<string>): IValidationResult; overload;
+  end;
+
+  // Lato non generico della scelta dei RuleSet: il motore lo cerca con Supports
+  // nei validatori figli, per passare loro i RuleSet richiesti al padre. Un
+  // IValidator<T> che non la implementa viene eseguito con Validate(Entity).
+  IValidatorWithRuleSets = interface
+    ['{F3B6B77B-8EA7-41A0-9F95-33FA3F60CF53}']
+    function ValidateValue(const Entity: TValue; const RuleSets: TArray<string>): IValidationResult;
   end;
 
   // 6. Risultato validazione
@@ -184,6 +220,56 @@ end;
     property StopOnFirstFailureEnabled: Boolean read GetStopOnFirstFailure;
   end;
 
+  // Regola che sa propagare i RuleSet richiesti ai propri validatori figli.
+  IValidationRuleWithRuleSets = interface(IValidationRule)
+    ['{B5127504-8638-4F0D-9E9A-9B844458046E}']
+    function ValidateAll(Entity: TObject; Errors: TList<IValidationError>;
+      const RuleSets: TArray<string>): Boolean; overload;
+  end;
+
 implementation
+
+{ TRuleSets }
+
+class function TRuleSets.Normalize(const Names: TArray<string>): TArray<string>;
+var
+  Item, Part, Name: string;
+begin
+  Result := nil;
+  for Item in Names do
+    for Part in Item.Split([',', ';']) do
+    begin
+      Name := Part.Trim;
+      if Name <> '' then
+        Result := Result + [Name];
+    end;
+end;
+
+class function TRuleSets.Contains(const Names: TArray<string>; const Name: string): Boolean;
+var
+  Item: string;
+begin
+  for Item in Names do
+    if AnsiSameText(Item, Name) then
+      Exit(True);
+  Result := False;
+end;
+
+class function TRuleSets.Matches(const RuleNames, Requested: TArray<string>): Boolean;
+var
+  Name: string;
+begin
+  if Contains(Requested, All) then
+    Exit(True);
+
+  if (Requested = nil) or Contains(Requested, Default) then
+    if (RuleNames = nil) or Contains(RuleNames, Default) then
+      Exit(True);
+
+  for Name in RuleNames do
+    if Contains(Requested, Name) then
+      Exit(True);
+  Result := False;
+end;
 
 end.

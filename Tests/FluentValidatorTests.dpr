@@ -89,7 +89,8 @@ uses
   Test.Validators.Phase2Tests in 'Test.Validators.Phase2Tests.pas',
   Test.Engine.NestedAndForEach in 'Test.Engine.NestedAndForEach.pas',
   Test.Engine.SeverityAndHooks in 'Test.Engine.SeverityAndHooks.pas',
-  Test.Engine.RuleForRtti in 'Test.Engine.RuleForRtti.pas';
+  Test.Engine.RuleForRtti in 'Test.Engine.RuleForRtti.pas',
+  Test.Engine.RuleSets in 'Test.Engine.RuleSets.pas';
 
 var
   Runner: ITestRunner;

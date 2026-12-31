@@ -10,7 +10,7 @@ Per la documentazione della libreria vedi il [README in italiano](../README.it.m
 ## Prerequisiti
 
 1. **Delphi 10.4 Sydney o successivo**, come la libreria. La suite e' verificata su Delphi 13
-   Florence e su Delphi 12 Athens (Community Edition); per 11 Alexandria e 10.4 Sydney la
+   Florence (la 1.0 anche su Delphi 12 Athens Community Edition); per 11 Alexandria e 10.4 Sydney la
    compatibilita' deriva dall'analisi dei sorgenti (vedi "Versioni di Delphi" nel
    [README principale](../README.it.md#versioni-di-delphi)).
 2. **DUnitX**. Non serve installarlo: sia `build.ps1` sia `FluentValidatorTests.dproj`
@@ -81,6 +81,7 @@ finale.
 | `Test.Engine.RuleForRtti.pas` | La forma RTTI di `RuleFor`: risoluzione di proprieta' e campi, fail-fast sul nome inesistente, errore esplicito sul tipo incompatibile. |
 | `Test.Engine.NestedAndForEach.pas` | `SetValidator` (nidificati, errori con prefisso `Padre.Figlio`), `RuleForEach` (nome indicizzato, inline e con `IValidator<TItem>`), `CascadeMode`. |
 | `Test.Engine.SeverityAndHooks.pas` | `WithSeverity` (incl. propagazione da nidificati e `When`), `PreValidate` (entity nil), `RuleForObject` (coerenze cross-campo). |
+| `Test.Engine.RuleSets.pas` | `RuleSet`: scelta dei gruppi, `'default'` e `'*'`, nomi multipli e annidati, propagazione a `SetValidator` / `RuleForEach`, compatibilita' con gli `IValidator<T>` scritti a mano per la 1.0. |
 | `Test.Validators.StringTests.pas` | `NotNull`, `NotEmpty`, `Length`, `MinLength`, `MaxLength`, `Equal`, `NotEqual`, `Regex`, `StartsWithUpperCase`. |
 | `Test.Validators.NumericTests.pas` | `GreaterThan(OrEqual)`, `LessThan(OrEqual)`, `InclusiveBetween`, `ExclusiveBetween`, incluso il supporto multi-tipo (Currency/Double/Single/Int64/Word/Byte/SmallInt). |
 | `Test.Validators.DateTests.pas` | **Non-regressione** per il fix `Trunc()` di `MustBeInPast`/`MustBeInFuture` (confronto per giorno di calendario, deterministico a qualunque ora venga eseguito il test). |
@@ -117,11 +118,12 @@ finale.
 
 ## Stato attuale
 
-**249 test, tutti verdi**, zero leak segnalati dal memory leak monitor di DUnitX.
+**272 test, tutti verdi**, zero leak segnalati dal memory leak monitor di DUnitX.
 
 | Delphi | Piattaforma | Come | Esito |
 |---|---|---|---|
-| 13 Florence (`Studio\37.0`) | Win32 e Win64 | `build.ps1` (`dcc32` / `dcc64`) e MSBuild sul `.dproj` | 249 verdi |
-| 12 Athens Community Edition | Win32 | IDE (F9 sul `.dproj`) | 249 verdi |
+| 13 Florence (`Studio\37.0`) | Win32 e Win64 | `build.ps1` (`dcc32` / `dcc64`) e MSBuild sul `.dproj` | 272 verdi con `build.ps1`; MSBuild provato con la 1.0 |
+| 13 Florence Community Edition | Win32 e Win64 | IDE (F9 sul `.dproj`) | 272 verdi |
+| 12 Athens Community Edition | Win32 | IDE (F9 sul `.dproj`) | 249 verdi con la 1.0; 1.1 non provata |
 | 11 Alexandria, 10.4 Sydney | — | — | non ancora eseguita |
 | Linux64 | — | compila con `dcclinux64`, link non provato | non eseguita |

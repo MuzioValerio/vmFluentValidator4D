@@ -37,6 +37,12 @@ type
     // Contesto RTTI tenuto in vita per l'intera durata del validatore: mantiene
     // validi i TRttiProperty/TRttiField catturati dai getter RTTI-based.
     FRttiCtx: TRttiContext;
+    // RuleSet correnti: valorizzati solo durante l'esecuzione di RuleSet(...).
+    FCurrentRuleSets: TArray<string>;
+    // Etichette delle sole regole dichiarate dentro un RuleSet. E' parallelo a
+    // FRules, che resta com'era nella 1.0 perche' le sottoclassi lo vedono.
+    FRuleSetsByRule: TDictionary<IValidationRule, TArray<string>>;
+    function RuleMatches(const Rule: IValidationRule; const RuleSets: TArray<string>): Boolean;
     function AddRule<TProp>(Rule: IRuleBuilderOptions<T, TProp>): IRuleBuilderOptions<T, TProp>;
     // Costruisce un getter che legge la proprieta'/campo `PropertyName` via RTTI.
     function MakeRttiGetter<TProp>(const PropertyName: string): TFunc<T, TProp>;
@@ -58,7 +64,11 @@ type
     // Regola sull'intero oggetto: getter identita', per regole di coerenza
     // cross-campo (es. totale documento = somma delle righe) via .Must.
     function RuleForObject(const PropertyName: string): IRuleBuilderOptions<T, T>;
-    function Validate(Entity: T): IValidationResult; virtual; abstract;
+    // Le regole dichiarate dentro Define appartengono al RuleSet indicato e
+    // girano solo se viene richiesto. Name puo' elencare piu' nomi ('A,B'). In
+    // un RuleSet annidato vale il nome piu' interno, come in .NET.
+    procedure RuleSet(const Name: string; const Define: TProc);
+    function Validate(Entity: T): IValidationResult; overload; virtual; abstract;
   end;
 
   TBaseValidator = class abstract(TInterfacedObject, IPropertyValidator)
@@ -89,7 +99,8 @@ type
 
   // Implementazione del RuleBuilder
   TRuleBuilder<T, TProp> = class(TInterfacedObject, IRuleBuilder<T, TProp>,
-    IRuleBuilderOptions<T, TProp>, IValidationRule, IValidationRuleWithStop)
+    IRuleBuilderOptions<T, TProp>, IValidationRule, IValidationRuleWithStop,
+    IValidationRuleWithRuleSets)
   private
     FEntityType: TClass;
     FPropertyName: string;
@@ -100,8 +111,9 @@ type
     FCurrentCondition: TFunc<T, Boolean>;
 
     // Validazione nidificata (SetValidator): closure con type-erasure che
-    // esegue un IValidator<TProp> sul valore della proprieta'.
-    FNestedValidators: TList<TFunc<TValue, IValidationResult>>;
+    // esegue un IValidator<TProp> sul valore della proprieta', con i RuleSet
+    // richiesti al validatore padre.
+    FNestedValidators: TList<TFunc<TValue, TArray<string>, IValidationResult>>;
 
     // Modalita' RuleForEach: quando attiva, FForEachGetter fornisce la
     // collezione e i validatori (FValidators/FNestedValidators) si applicano
@@ -111,9 +123,12 @@ type
 
     procedure AddValidator(Validator: IPropertyValidator);
     function ShouldRunValidator(const Validator: IPropertyValidator; Entity: TObject): Boolean;
-    function ValidateAllInternal(Entity: TObject; Errors: TList<IValidationError>): Boolean;
-    function ValidateSingle(const TypedEntity: T; Entity: TObject; Errors: TList<IValidationError>): Boolean;
-    function ValidateForEach(const TypedEntity: T; Entity: TObject; Errors: TList<IValidationError>): Boolean;
+    function ValidateAllInternal(Entity: TObject; Errors: TList<IValidationError>;
+      const RuleSets: TArray<string>): Boolean;
+    function ValidateSingle(const TypedEntity: T; Entity: TObject; Errors: TList<IValidationError>;
+      const RuleSets: TArray<string>): Boolean;
+    function ValidateForEach(const TypedEntity: T; Entity: TObject; Errors: TList<IValidationError>;
+      const RuleSets: TArray<string>): Boolean;
     procedure MergeChildErrors(const ChildResult: IValidationResult; const NamePrefix: string;
       Errors: TList<IValidationError>; var AllValid: Boolean);
     function ValidateTyped(Entity: T; out ErrorMessage: string): Boolean;
@@ -185,15 +200,21 @@ type
     function ValidateAll(Entity: TObject; Errors: TList<IValidationError>): Boolean; overload;
     function GetPropertyName: string;
 
+    // IValidationRuleWithRuleSets
+    function ValidateAll(Entity: TObject; Errors: TList<IValidationError>;
+      const RuleSets: TArray<string>): Boolean; overload;
+
     // IValidationRuleWithStop
     function GetStopOnFirstFailure: Boolean;
     property StopOnFirstFailureEnabled: Boolean read GetStopOnFirstFailure;
 
   end;
 
-  TValidator<T> = class(TAbstractValidator<T>)
+  TValidator<T> = class(TAbstractValidator<T>, IValidator<T>, IRuleSetValidator<T>,
+    IValidatorWithRuleSets)
   private
     FGlobalStopOnFirstFailure: Boolean;
+    function ValidateRules(Entity: T; const RuleSets: TArray<string>): IValidationResult;
   protected
     // Hook chiamato prima del ciclo sulle regole. Restituendo False la
     // validazione si ferma e viene restituito il Result cosi' com'e' (utile
@@ -203,7 +224,15 @@ type
   public
     constructor Create;
     destructor Destroy; override;
-    function Validate(Entity: T): IValidationResult; override;
+    // Esegue le sole regole fuori da ogni RuleSet.
+    function Validate(Entity: T): IValidationResult; overload; override;
+    // Esegue le sole regole dei RuleSet indicati; TRuleSets.Default aggiunge
+    // quelle fuori da ogni RuleSet, TRuleSets.All le esegue tutte. Un elenco
+    // vuoto equivale a Validate(Entity); un nome inesistente non e' un errore.
+    function Validate(Entity: T; const RuleSets: TArray<string>): IValidationResult; overload; virtual;
+
+    // IValidatorWithRuleSets
+    function ValidateValue(const Entity: TValue; const RuleSets: TArray<string>): IValidationResult;
 
     // Metodo per abilitare StopOnFirstFailure a livello GLOBALE
     function StopOnFirstFailure: TValidator<T>;
@@ -296,7 +325,7 @@ begin
   FPropertyName := PropertyName;
   FGetter := Getter;
   FValidators := TList<IPropertyValidator>.Create;
-  FNestedValidators := TList<TFunc<TValue, IValidationResult>>.Create;
+  FNestedValidators := TList<TFunc<TValue, TArray<string>, IValidationResult>>.Create;
   FStopOnFirstFailure := False;
   FCurrentCondition := nil;
   FIsForEach := False;
@@ -509,13 +538,19 @@ begin
   // validazione sul valore della proprieta' estratto come TValue.
   if Assigned(Validator) then
     FNestedValidators.Add(
-      function(Value: TValue): IValidationResult
+      function(Value: TValue; RuleSets: TArray<string>): IValidationResult
+      var
+        RuleSetValidator: IValidatorWithRuleSets;
       begin
         // Un oggetto nidificato nil non viene validato (come in .NET); usare
         // NotNull separatamente se la presenza dell'oggetto e' obbligatoria.
         if Value.IsObject and (Value.AsObject = nil) then
           Exit(nil);
-        Result := Validator.Validate(Value.AsType<TProp>);
+        // Il figlio eredita i RuleSet richiesti al padre, se li supporta.
+        if (RuleSets <> nil) and Supports(Validator, IValidatorWithRuleSets, RuleSetValidator) then
+          Result := RuleSetValidator.ValidateValue(Value, RuleSets)
+        else
+          Result := Validator.Validate(Value.AsType<TProp>);
       end);
   Result := Self;
 end;
@@ -582,18 +617,25 @@ end;
 
 function TRuleBuilder<T, TProp>.ValidateAll(Entity: TObject; Errors: TList<IValidationError>): Boolean;
 begin
-  Result := ValidateAllInternal(Entity, Errors);
+  Result := ValidateAllInternal(Entity, Errors, nil);
 end;
 
-function TRuleBuilder<T, TProp>.ValidateAllInternal(Entity: TObject; Errors: TList<IValidationError>): Boolean;
+function TRuleBuilder<T, TProp>.ValidateAll(Entity: TObject; Errors: TList<IValidationError>;
+  const RuleSets: TArray<string>): Boolean;
+begin
+  Result := ValidateAllInternal(Entity, Errors, RuleSets);
+end;
+
+function TRuleBuilder<T, TProp>.ValidateAllInternal(Entity: TObject; Errors: TList<IValidationError>;
+  const RuleSets: TArray<string>): Boolean;
 var
   TypedEntity: T;
 begin
   TypedEntity := TValue.From<TObject>(Entity).AsType<T>;
   if FIsForEach then
-    Result := ValidateForEach(TypedEntity, Entity, Errors)
+    Result := ValidateForEach(TypedEntity, Entity, Errors, RuleSets)
   else
-    Result := ValidateSingle(TypedEntity, Entity, Errors);
+    Result := ValidateSingle(TypedEntity, Entity, Errors, RuleSets);
 end;
 
 procedure TRuleBuilder<T, TProp>.MergeChildErrors(const ChildResult: IValidationResult;
@@ -612,10 +654,10 @@ begin
 end;
 
 function TRuleBuilder<T, TProp>.ValidateSingle(const TypedEntity: T; Entity: TObject;
-  Errors: TList<IValidationError>): Boolean;
+  Errors: TList<IValidationError>; const RuleSets: TArray<string>): Boolean;
 var
   Validator: IPropertyValidator;
-  Runner: TFunc<TValue, IValidationResult>;
+  Runner: TFunc<TValue, TArray<string>, IValidationResult>;
   PropValue: TProp;
   ValueAsTValue: TValue;
 begin
@@ -643,17 +685,17 @@ begin
   // Validazione nidificata (SetValidator): gli errori figli vengono appiattiti
   // con prefisso sul nome della proprieta' padre (es. Sede.CAP).
   for Runner in FNestedValidators do
-    MergeChildErrors(Runner(ValueAsTValue), FPropertyName, Errors, Result);
+    MergeChildErrors(Runner(ValueAsTValue, RuleSets), FPropertyName, Errors, Result);
 end;
 
 function TRuleBuilder<T, TProp>.ValidateForEach(const TypedEntity: T; Entity: TObject;
-  Errors: TList<IValidationError>): Boolean;
+  Errors: TList<IValidationError>; const RuleSets: TArray<string>): Boolean;
 var
   Collection: TEnumerable<TProp>;
   Item: TProp;
   ItemValue: TValue;
   Validator: IPropertyValidator;
-  Runner: TFunc<TValue, IValidationResult>;
+  Runner: TFunc<TValue, TArray<string>, IValidationResult>;
   ElemName: string;
   Index: Integer;
 begin
@@ -690,7 +732,7 @@ begin
 
     // SetValidator per elemento: errori figli prefissati con Prop[i].Sub
     for Runner in FNestedValidators do
-      MergeChildErrors(Runner(ItemValue), ElemName, Errors, Result);
+      MergeChildErrors(Runner(ItemValue, RuleSets), ElemName, Errors, Result);
 
     Inc(Index);
   end;
@@ -847,6 +889,29 @@ end;
 
 function TValidator<T>.Validate(Entity: T): IValidationResult;
 begin
+  Result := ValidateRules(Entity, nil);
+end;
+
+function TValidator<T>.Validate(Entity: T; const RuleSets: TArray<string>): IValidationResult;
+begin
+  var lRequested := TRuleSets.Normalize(RuleSets);
+  // Senza RuleSet si passa dal Validate storico, cosi' una sottoclasse che lo
+  // ha ridefinito continua a essere rispettata.
+  if lRequested = nil then
+    Result := Validate(Entity)
+  else
+    Result := ValidateRules(Entity, lRequested);
+end;
+
+function TValidator<T>.ValidateValue(const Entity: TValue; const RuleSets: TArray<string>): IValidationResult;
+begin
+  Result := Validate(Entity.AsType<T>, RuleSets);
+end;
+
+function TValidator<T>.ValidateRules(Entity: T; const RuleSets: TArray<string>): IValidationResult;
+var
+  lRuleWithRuleSets: IValidationRuleWithRuleSets;
+begin
   Result := TValidationResult.Create;
 
   if not PreValidate(Entity, Result) then
@@ -858,8 +923,14 @@ begin
 
     for var lRule in FRules do
     begin
+      if not RuleMatches(lRule, RuleSets) then
+        Continue;
+
       // Eseguo la validazione per questa regola
-      lRule.ValidateAll(lEntityValue.AsObject, lAllErrors);
+      if (RuleSets <> nil) and Supports(lRule, IValidationRuleWithRuleSets, lRuleWithRuleSets) then
+        lRuleWithRuleSets.ValidateAll(lEntityValue.AsObject, lAllErrors, RuleSets)
+      else
+        lRule.ValidateAll(lEntityValue.AsObject, lAllErrors);
 
       if FGlobalStopOnFirstFailure and (lAllErrors.Count > 0) then
         Break; // Esco dal loop delle regole
@@ -939,18 +1010,52 @@ constructor TAbstractValidator<T>.Create;
 begin
   inherited Create;
   FRules := TList<IValidationRule>.Create;
+  FRuleSetsByRule := TDictionary<IValidationRule, TArray<string>>.Create;
 end;
 
 destructor TAbstractValidator<T>.Destroy;
 begin
+  FRuleSetsByRule.Free;
   FRules.Free;
   inherited;
 end;
 
 function TAbstractValidator<T>.AddRule<TProp>(Rule: IRuleBuilderOptions<T, TProp>): IRuleBuilderOptions<T, TProp>;
+var
+  ValidationRule: IValidationRule;
 begin
-  FRules.Add(Rule as IValidationRule);
+  ValidationRule := Rule as IValidationRule;
+  FRules.Add(ValidationRule);
+  if FCurrentRuleSets <> nil then
+    FRuleSetsByRule.AddOrSetValue(ValidationRule, FCurrentRuleSets);
   Result := Rule;
+end;
+
+procedure TAbstractValidator<T>.RuleSet(const Name: string; const Define: TProc);
+var
+  Names, Previous: TArray<string>;
+begin
+  Names := TRuleSets.Normalize([Name]);
+  if Names = nil then
+    raise EArgumentException.Create('RuleSet: the rule set name must not be empty');
+
+  Previous := FCurrentRuleSets;
+  FCurrentRuleSets := Names;
+  try
+    Define();
+  finally
+    FCurrentRuleSets := Previous;
+  end;
+end;
+
+function TAbstractValidator<T>.RuleMatches(const Rule: IValidationRule;
+  const RuleSets: TArray<string>): Boolean;
+var
+  Names: TArray<string>;
+begin
+  if not FRuleSetsByRule.TryGetValue(Rule, Names) then
+    Names := nil;
+  Result := TRuleSets.Matches(Names, RuleSets);
 end;
 
 function TAbstractValidator<T>.RuleFor<TProp>(const PropertyName: string; Getter: TFunc<T, TProp>): IRuleBuilderOptions<T, TProp>;
