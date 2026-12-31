@@ -41,6 +41,8 @@ type
     FLastInvalidValue: string;
   protected
     function GetMessageKey: string; override;
+    // La chiave del messaggio dipende dal valore ricevuto, il codice no.
+    function GetDefaultErrorCode: string; override;
     function GetMessageArgs: TMessageArgs; override;
   public
     constructor Create(EnumTypeInfo: PTypeInfo; CaseSensitive: Boolean = False);
@@ -94,6 +96,11 @@ begin
   end;
 
   FLastInvalidValue := Name;
+end;
+
+function TEnumNameValidator.GetDefaultErrorCode: string;
+begin
+  Result := TMsgKey.EnumName;
 end;
 
 function TEnumNameValidator.GetMessageKey: string;

@@ -5,7 +5,7 @@
 [![Licenza](https://img.shields.io/badge/licenza-Apache%202.0-blue.svg)](LICENSE)
 [![Delphi](https://img.shields.io/badge/Delphi-10.4%2B-b0121a.svg)](#versioni-di-delphi)
 [![Piattaforma](https://img.shields.io/badge/piattaforma-Win32%20%7C%20Win64-lightgrey.svg)](#requisiti)
-[![Test](https://img.shields.io/badge/test-272%20verdi-brightgreen.svg)](#test)
+[![Test](https://img.shields.io/badge/test-295%20verdi-brightgreen.svg)](#test)
 
 🇬🇧 *This document is also available [in English](README.md).*
 
@@ -71,7 +71,7 @@ RuleFor<string>('Email')
 | | |
 |---|---|
 | Delphi | **10.4 Sydney o successivo**. Sviluppata con Delphi 13 "Florence"; testata su 13 Florence; la 1.0 anche su 12 Athens. Vedi [Versioni di Delphi](#versioni-di-delphi). |
-| Piattaforma | **Win32** e **Win64** — 272 test verdi su entrambe. Vedi [Piattaforme](#piattaforme). |
+| Piattaforma | **Win32** e **Win64** — 295 test verdi su entrambe. Vedi [Piattaforme](#piattaforme). |
 | Dipendenze | solo RTL — non c'è nient'altro da installare |
 | Test | DUnitX (basta la copia inclusa in RAD Studio) |
 
@@ -123,8 +123,8 @@ progetto, la lega a Windows.
 
 | Target | Stato |
 |---|---|
-| Win32 | **Verificata** — 272 test verdi; package ed esempi compilano. |
-| Win64 | **Verificata** — 272 test verdi; package ed esempi compilano. |
+| Win32 | **Verificata** — 295 test verdi; package ed esempi compilano. |
+| Win64 | **Verificata** — 295 test verdi; package ed esempi compilano. |
 | Linux64 | Compila pulito (tutte le unit, `dcclinux64`); il link richiede l'SDK Linux deployato dalla IDE. **Non ancora testata** — gli script di build accettano già `-Platform Linux64`. |
 | macOS, Android, iOS | Non testate. Nulla nei sorgenti risulta impedirle. |
 
@@ -252,7 +252,7 @@ Cinque livelli. Ognuno conosce quello sopra soltanto attraverso le interfacce.
 │   IValidator<T> ................ Validate(Entity): IValidationResult                 │
 │   IRuleSetValidator<T> ......... + Validate(Entity, RuleSets)                        │
 │   IRuleBuilder<T,TProp> ........ l'intera superficie fluent (NotEmpty, MaxLength...) │
-│   IRuleBuilderOptions<T,TProp> . aggiunge WithMessage / WithSeverity / Cascade       │
+│   IRuleBuilderOptions<T,TProp> . WithMessage / WithName / WithErrorCode / Cascade ...│
 │   IValidationRule .............. CONFINE DI TYPE ERASURE: nasconde TProp al motore   │
 │   IPropertyValidator ........... un controllo foglia su un TValue non tipizzato      │
 │   IValidationResult / IValidationError / TCascadeMode / TValidationSeverity          │
@@ -486,6 +486,33 @@ TValidationLanguages.Culture := 'fr';
 | Posizionale (storico) | `'%s is required'` | Ricade su `Format(Msg, [PropertyName])`. Mantenuto perché il codice consumer esistente lo usa — ma un `%` letterale di troppo **solleva**. |
 
 La regola è semplice: se la stringa contiene `{`, passa dalla sostituzione nominale.
+
+### Nomi e codici d'errore
+
+```pascal
+RuleFor<string>('CodiceFiscale')
+  .NotEmpty
+  .Length(16, 16).WithErrorCode('CF_LEN')
+  .WithName('Codice fiscale');
+```
+
+| Metodo | Vale per | Effetto |
+|---|---|---|
+| `WithName(Nome)` | tutta la regola | cambia il nome **nei messaggi** (`{PropertyName}` e `%s`); il `PropertyName` dell'errore resta `CodiceFiscale` |
+| `OverridePropertyName(Nome)` | tutta la regola | cambia il **`PropertyName` dell'errore**, e anche il nome nei messaggi se non c'è un `WithName`. Utile quando il client si aspetta un altro nome, per esempio in un'API JSON |
+| `WithErrorCode(Codice)` | l'ultimo validatore aggiunto | assegna un codice stabile, che non dipende dalla lingua |
+
+Il codice si legge dall'errore con `TValidationError.CodeOf` (unit `FluentValidator`):
+
+```pascal
+for Error in Res.Errors do
+  Writeln(TValidationError.CodeOf(Error), ': ', Error.ErrorMessage);
+```
+
+Senza `WithErrorCode` il codice è la chiave del messaggio (`NotEmpty`, `MaxLength`, …). Per
+`IsInEnum` e `IsEnumName` è sempre `EnumValue` ed `EnumName`. È vuoto per gli errori aggiunti a
+mano con `AddError` e per i validatori che non implementano `IErrorCodeProvider`; chi deriva da
+`TBaseValidator` lo ha già.
 
 ### Chiavi dei messaggi
 
@@ -741,7 +768,7 @@ Oppure apri un qualsiasi `.dproj` in RAD Studio e premi F9.
 
 ## Test
 
-272 test DUnitX, tutti verdi. La suite compila contro la copia di DUnitX inclusa in RAD Studio
+295 test DUnitX, tutti verdi. La suite compila contro la copia di DUnitX inclusa in RAD Studio
 (`$(BDS)\source\DUnitX`), quindi non serve installare nulla via GetIt.
 
 ```powershell
@@ -773,7 +800,7 @@ test corrispondente.
   su valore vuoto.
 - **`Must` tratta un `TValue` vuoto come `Default(TProp)`** invece di fallire: il predicato viene
   sempre chiamato.
-- **`WithMessage` / `WithSeverity` valgono solo per l'ultimo validatore aggiunto**, sbrogliando
+- **`WithMessage` / `WithSeverity` / `WithErrorCode` valgono solo per l'ultimo validatore aggiunto**, sbrogliando
   il decoratore `When`/`Unless` per raggiungere quello interno.
 - **`.Email` è permissivo, `.EmailWithAllowEmpty` è severo.** Denominazione storica, mantenuta
   per compatibilità. Usa `.EmailAddress(Mode, AllowEmpty)` quando vuoi essere esplicito.

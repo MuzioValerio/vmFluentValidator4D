@@ -71,10 +71,11 @@ type
     function Validate(Entity: T): IValidationResult; overload; virtual; abstract;
   end;
 
-  TBaseValidator = class abstract(TInterfacedObject, IPropertyValidator)
+  TBaseValidator = class abstract(TInterfacedObject, IPropertyValidator, IErrorCodeProvider)
   private
     FCustomMessage: string;
     FSeverity: TValidationSeverity;
+    FErrorCode: string;
   protected
     // Chiave del messaggio nel catalogo lingue (FluentValidator.Messages).
     // E' questo che un validatore dichiara al posto del testo: cosi' lo
@@ -88,6 +89,9 @@ type
     // Da sovrascrivere solo per messaggi che non si esprimono con una chiave
     // fissa; nel caso normale basta GetMessageKey / GetMessageArgs.
     function GetDefaultErrorMessage(const PropertyName: string): string; virtual;
+    // Codice d'errore in assenza di WithErrorCode: la chiave del messaggio. Va
+    // sovrascritto se la chiave dipende dal valore, perche' il codice sia stabile.
+    function GetDefaultErrorCode: string; virtual;
   public
     function IsValid(const Value: TValue): Boolean; virtual; abstract;
     function GetErrorMessage(const PropertyName: string): string; virtual;
@@ -95,6 +99,10 @@ type
     function GetCustomMessage: string;
     procedure SetSeverity(Severity: TValidationSeverity);
     function GetSeverity: TValidationSeverity; virtual;
+
+    // IErrorCodeProvider
+    procedure SetErrorCode(const Code: string);
+    function GetErrorCode: string; virtual;
   end;
 
   // Implementazione del RuleBuilder
@@ -104,6 +112,7 @@ type
   private
     FEntityType: TClass;
     FPropertyName: string;
+    FDisplayName: string; // WithName; vuoto = si usa FPropertyName
     FGetter: TFunc<T, TProp>;
     FValidators: TList<IPropertyValidator>;
     FStopOnFirstFailure: Boolean;
@@ -122,6 +131,12 @@ type
     FForEachGetter: TFunc<T, TEnumerable<TProp>>;
 
     procedure AddValidator(Validator: IPropertyValidator);
+    // Ultimo validatore aggiunto, senza il decoratore When/Unless; nil se non
+    // ce ne sono.
+    function LastInnerValidator: IPropertyValidator;
+    // Nome da usare nei messaggi: WithName se c'e', altrimenti quello passato.
+    function DisplayNameOr(const Name: string): string;
+    function ErrorCodeOf(const Validator: IPropertyValidator): string;
     function ShouldRunValidator(const Validator: IPropertyValidator; Entity: TObject): Boolean;
     function ValidateAllInternal(Entity: TObject; Errors: TList<IValidationError>;
       const RuleSets: TArray<string>): Boolean;
@@ -194,6 +209,9 @@ type
     function StopOnFirstFailure: IRuleBuilderOptions<T, TProp>;
     function Cascade(Mode: TCascadeMode): IRuleBuilderOptions<T, TProp>;
     function WithSeverity(Severity: TValidationSeverity): IRuleBuilderOptions<T, TProp>;
+    function WithName(const Name: string): IRuleBuilderOptions<T, TProp>;
+    function OverridePropertyName(const Name: string): IRuleBuilderOptions<T, TProp>;
+    function WithErrorCode(const Code: string): IRuleBuilderOptions<T, TProp>;
 
     // IValidationRule
     function Validate(Entity: TObject; out ErrorMessage: string): Boolean; overload;
@@ -240,17 +258,21 @@ type
     function Cascade(Mode: TCascadeMode): TValidator<T>;
   end;
 
-  TValidationError = class(TInterfacedObject, IValidationError)
+  TValidationError = class(TInterfacedObject, IValidationError, IValidationErrorWithCode)
   private
     FPropertyName: string;
     FErrorMessage: string;
     FSeverity: TValidationSeverity;
+    FErrorCode: string;
   public
     constructor Create(const PropertyName, ErrorMessage: string;
-      Severity: TValidationSeverity = svError);
+      Severity: TValidationSeverity = svError; const ErrorCode: string = '');
+    // Codice di un errore qualsiasi; vuoto se l'errore non ne porta uno.
+    class function CodeOf(const Error: IValidationError): string; static;
     function GetPropertyName: string;
     function GetErrorMessage: string;
     function GetSeverity: TValidationSeverity;
+    function GetErrorCode: string;
   end;
 
   TValidationResult = class(TInterfacedObject, IValidationResult)
@@ -263,6 +285,8 @@ type
     function GetErrors: TArray<IValidationError>;
     procedure AddError(const PropertyName, ErrorMessage: string); overload;
     procedure AddError(const PropertyName, ErrorMessage: string; Severity: TValidationSeverity); overload;
+    procedure AddError(const PropertyName, ErrorMessage: string; Severity: TValidationSeverity;
+      const ErrorCode: string); overload;
   end;
 
 implementation
@@ -316,6 +340,24 @@ begin
   Result := FSeverity;
 end;
 
+function TBaseValidator.GetDefaultErrorCode: string;
+begin
+  Result := GetMessageKey;
+end;
+
+procedure TBaseValidator.SetErrorCode(const Code: string);
+begin
+  FErrorCode := Code;
+end;
+
+function TBaseValidator.GetErrorCode: string;
+begin
+  if FErrorCode <> '' then
+    Result := FErrorCode
+  else
+    Result := GetDefaultErrorCode;
+end;
+
 { TRuleBuilder<T, TProp> }
 
 constructor TRuleBuilder<T, TProp>.Create(EntityType: TClass; const PropertyName: string; Getter: TFunc<T, TProp>);
@@ -362,6 +404,34 @@ begin
   end
   else
     FValidators.Add(Validator);
+end;
+
+function TRuleBuilder<T, TProp>.LastInnerValidator: IPropertyValidator;
+begin
+  if FValidators.Count = 0 then
+    Exit(nil);
+
+  Result := FValidators[FValidators.Count - 1];
+  if Supports(Result, IConditionalValidator) then
+    Result := (Result as TWhen).GetInnerValidator;
+end;
+
+function TRuleBuilder<T, TProp>.ErrorCodeOf(const Validator: IPropertyValidator): string;
+var
+  CodeProvider: IErrorCodeProvider;
+begin
+  if Supports(Validator, IErrorCodeProvider, CodeProvider) then
+    Result := CodeProvider.GetErrorCode
+  else
+    Result := '';
+end;
+
+function TRuleBuilder<T, TProp>.DisplayNameOr(const Name: string): string;
+begin
+  if FDisplayName <> '' then
+    Result := FDisplayName
+  else
+    Result := Name;
 end;
 
 function TRuleBuilder<T, TProp>.ShouldRunValidator(const Validator: IPropertyValidator; Entity: TObject): Boolean;
@@ -557,20 +627,9 @@ end;
 
 function TRuleBuilder<T, TProp>.WithMessage(const Message: string): IRuleBuilderOptions<T, TProp>;
 begin
-  if FValidators.Count > 0 then
-  begin
-    var LastValidator := FValidators[FValidators.Count - 1];
-
-    if Supports(LastValidator, IConditionalValidator) then
-    begin
-      var Conditional := LastValidator as TWhen;
-      var InnerValidator := Conditional.GetInnerValidator;
-      if Assigned(InnerValidator) then
-        InnerValidator.SetCustomMessage(Message);
-    end
-    else
-      LastValidator.SetCustomMessage(Message);
-  end;
+  var LastValidator := LastInnerValidator;
+  if Assigned(LastValidator) then
+    LastValidator.SetCustomMessage(Message);
   Result := Self;
 end;
 
@@ -578,20 +637,35 @@ function TRuleBuilder<T, TProp>.WithSeverity(Severity: TValidationSeverity): IRu
 begin
   // Applica la gravita' all'ultimo validatore aggiunto, sbrogliando il wrapper
   // condizionale When/Unless come fa WithMessage.
-  if FValidators.Count > 0 then
-  begin
-    var LastValidator := FValidators[FValidators.Count - 1];
+  var LastValidator := LastInnerValidator;
+  if Assigned(LastValidator) then
+    LastValidator.SetSeverity(Severity);
+  Result := Self;
+end;
 
-    if Supports(LastValidator, IConditionalValidator) then
-    begin
-      var Conditional := LastValidator as TWhen;
-      var InnerValidator := Conditional.GetInnerValidator;
-      if Assigned(InnerValidator) then
-        InnerValidator.SetSeverity(Severity);
-    end
-    else
-      LastValidator.SetSeverity(Severity);
-  end;
+function TRuleBuilder<T, TProp>.WithName(const Name: string): IRuleBuilderOptions<T, TProp>;
+begin
+  if Name.Trim = '' then
+    raise EArgumentException.Create('WithName: the name must not be empty');
+  FDisplayName := Name;
+  Result := Self;
+end;
+
+function TRuleBuilder<T, TProp>.OverridePropertyName(const Name: string): IRuleBuilderOptions<T, TProp>;
+begin
+  if Name.Trim = '' then
+    raise EArgumentException.Create('OverridePropertyName: the name must not be empty');
+  // Il getter ha gia' risolto il membro: il nome serve solo per gli errori.
+  FPropertyName := Name;
+  Result := Self;
+end;
+
+function TRuleBuilder<T, TProp>.WithErrorCode(const Code: string): IRuleBuilderOptions<T, TProp>;
+var
+  CodeProvider: IErrorCodeProvider;
+begin
+  if Supports(LastInnerValidator, IErrorCodeProvider, CodeProvider) then
+    CodeProvider.SetErrorCode(Code);
   Result := Self;
 end;
 
@@ -650,7 +724,7 @@ begin
   for ChildError in ChildResult.Errors do
     Errors.Add(TValidationError.Create(
       Format('%s.%s', [NamePrefix, ChildError.PropertyName]),
-      ChildError.ErrorMessage, ChildError.Severity));
+      ChildError.ErrorMessage, ChildError.Severity, TValidationError.CodeOf(ChildError)));
 end;
 
 function TRuleBuilder<T, TProp>.ValidateSingle(const TypedEntity: T; Entity: TObject;
@@ -675,7 +749,8 @@ begin
     begin
       Result := False;
       Errors.Add(TValidationError.Create(FPropertyName,
-        Validator.GetErrorMessage(FPropertyName), Validator.GetSeverity));
+        Validator.GetErrorMessage(DisplayNameOr(FPropertyName)), Validator.GetSeverity,
+        ErrorCodeOf(Validator)));
 
       if FStopOnFirstFailure then
         Exit;
@@ -723,7 +798,8 @@ begin
       begin
         Result := False;
         Errors.Add(TValidationError.Create(ElemName,
-          Validator.GetErrorMessage(ElemName), Validator.GetSeverity));
+          Validator.GetErrorMessage(DisplayNameOr(ElemName)), Validator.GetSeverity,
+          ErrorCodeOf(Validator)));
 
         if FStopOnFirstFailure then
           Break;
@@ -770,7 +846,7 @@ begin
 
     if not Validator.IsValid(ValueAsTValue) then
     begin
-      ErrorMessage := Validator.GetErrorMessage(FPropertyName);
+      ErrorMessage := Validator.GetErrorMessage(DisplayNameOr(FPropertyName));
       Exit(False);
     end;
   end;
@@ -912,7 +988,10 @@ function TValidator<T>.ValidateRules(Entity: T; const RuleSets: TArray<string>):
 var
   lRuleWithRuleSets: IValidationRuleWithRuleSets;
 begin
-  Result := TValidationResult.Create;
+  // Riferimento di classe in piu' per l'AddError con il codice, che
+  // IValidationResult non ha; la vita dell'oggetto resta affidata a Result.
+  var lResult := TValidationResult.Create;
+  Result := lResult;
 
   if not PreValidate(Entity, Result) then
     Exit;
@@ -937,7 +1016,8 @@ begin
     end;
 
     for var lError in lAllErrors do
-      Result.AddError(lError.GetPropertyName, lError.GetErrorMessage, lError.GetSeverity);
+      lResult.AddError(lError.GetPropertyName, lError.GetErrorMessage, lError.GetSeverity,
+        TValidationError.CodeOf(lError));
   finally
     lAllErrors.Free;
   end;
@@ -946,12 +1026,28 @@ end;
 { TValidationError }
 
 constructor TValidationError.Create(const PropertyName, ErrorMessage: string;
-  Severity: TValidationSeverity);
+  Severity: TValidationSeverity; const ErrorCode: string);
 begin
   inherited Create;
   FPropertyName := PropertyName;
   FErrorMessage := ErrorMessage;
   FSeverity := Severity;
+  FErrorCode := ErrorCode;
+end;
+
+class function TValidationError.CodeOf(const Error: IValidationError): string;
+var
+  ErrorWithCode: IValidationErrorWithCode;
+begin
+  if Supports(Error, IValidationErrorWithCode, ErrorWithCode) then
+    Result := ErrorWithCode.ErrorCode
+  else
+    Result := '';
+end;
+
+function TValidationError.GetErrorCode: string;
+begin
+  Result := FErrorCode;
 end;
 
 function TValidationError.GetPropertyName: string;
@@ -1002,6 +1098,12 @@ procedure TValidationResult.AddError(const PropertyName, ErrorMessage: string;
   Severity: TValidationSeverity);
 begin
   FErrors.Add(TValidationError.Create(PropertyName, ErrorMessage, Severity));
+end;
+
+procedure TValidationResult.AddError(const PropertyName, ErrorMessage: string;
+  Severity: TValidationSeverity; const ErrorCode: string);
+begin
+  FErrors.Add(TValidationError.Create(PropertyName, ErrorMessage, Severity, ErrorCode));
 end;
 
 { TAbstractValidator<T> }

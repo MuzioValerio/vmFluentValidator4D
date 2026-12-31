@@ -47,10 +47,11 @@ type
   public
     constructor Create(Condition: TFunc<TObject, Boolean>; InnerValidator: IPropertyValidator);
     function IsValid(const Value: TValue): Boolean; override;
-    // Delega messaggio e gravita' al validatore interno: cosi' .WithMessage /
-    // .WithSeverity applicati a una regola condizionale hanno effetto.
+    // Delega messaggio, gravita' e codice al validatore interno: cosi' .WithMessage,
+    // .WithSeverity e .WithErrorCode applicati a una regola condizionale hanno effetto.
     function GetErrorMessage(const PropertyName: string): string; override;
     function GetSeverity: TValidationSeverity; override;
+    function GetErrorCode: string; override;
     function EvaluateCondition(const Entity: TObject): Boolean; virtual;
     function GetInnerValidator: IPropertyValidator;
   end;
@@ -109,6 +110,16 @@ end;
 function TWhenValidator.GetSeverity: TValidationSeverity;
 begin
   Result := FInnerValidator.GetSeverity;
+end;
+
+function TWhenValidator.GetErrorCode: string;
+var
+  CodeProvider: IErrorCodeProvider;
+begin
+  if Supports(FInnerValidator, IErrorCodeProvider, CodeProvider) then
+    Result := CodeProvider.GetErrorCode
+  else
+    Result := '';
 end;
 
 function TWhenValidator.GetMessageKey: string;

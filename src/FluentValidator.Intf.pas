@@ -168,6 +168,16 @@ end;
     function Cascade(Mode: TCascadeMode): IRuleBuilderOptions<T, TProp>;
     // Imposta la gravita' dell'ultima regola aggiunta (default svError).
     function WithSeverity(Severity: TValidationSeverity): IRuleBuilderOptions<T, TProp>;
+    // Aggiunti nella 1.1.
+    // Nome leggibile usato nei messaggi al posto di quello della proprieta'.
+    // Vale per tutta la regola; il PropertyName dell'errore non cambia.
+    function WithName(const Name: string): IRuleBuilderOptions<T, TProp>;
+    // Cambia il PropertyName dell'errore (e il nome nei messaggi, se non c'e'
+    // un WithName). Vale per tutta la regola.
+    function OverridePropertyName(const Name: string): IRuleBuilderOptions<T, TProp>;
+    // Codice d'errore dell'ultimo validatore aggiunto. Senza, il codice e' la
+    // chiave del messaggio ('NotEmpty', 'MaxLength', ...).
+    function WithErrorCode(const Code: string): IRuleBuilderOptions<T, TProp>;
   end;
 
   // 5. Validator per l'entity
@@ -202,6 +212,22 @@ end;
     property PropertyName: string read GetPropertyName;
     property ErrorMessage: string read GetErrorMessage;
     property Severity: TValidationSeverity read GetSeverity;
+  end;
+
+  // Errore che porta anche un codice stabile, indipendente dalla lingua. E'
+  // un'interfaccia separata per non rompere chi implementa IValidationError.
+  IValidationErrorWithCode = interface(IValidationError)
+    ['{AFEB2FB8-47B3-4A19-8F0F-2F6BDD63F237}']
+    function GetErrorCode: string;
+    property ErrorCode: string read GetErrorCode;
+  end;
+
+  // Validatore che dichiara un codice d'errore. Facoltativa: senza, l'errore ha
+  // il codice vuoto.
+  IErrorCodeProvider = interface
+    ['{CF673849-588B-4CD6-ADFF-2FD090B9FD09}']
+    procedure SetErrorCode(const Code: string);
+    function GetErrorCode: string;
   end;
 
   IValidationResult = interface

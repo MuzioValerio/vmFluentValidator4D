@@ -8,8 +8,16 @@
   `Validate(Entity, ['Name'])`. Child validators inherit the request. `TRuleSets.Default` selects
   the rules outside every RuleSet, `TRuleSets.All` selects everything.
 - `IRuleSetValidator<T>`, which extends `IValidator<T>` with the RuleSet overload of `Validate`.
+- `WithName` sets the name shown in messages; `OverridePropertyName` changes the `PropertyName`
+  reported by the error.
+- `WithErrorCode` sets a stable, language-independent error code, read with
+  `TValidationError.CodeOf(Error)` or `IValidationErrorWithCode`. The default is the message key.
 
-Code written for 1.0 compiles and behaves the same without changes.
+### Compatibility
+
+Code that uses the 1.0 library compiles and behaves the same without changes. The one exception
+is code that implements `IRuleBuilderOptions<T, TProp>` by hand: the interface has three new
+methods (`WithName`, `OverridePropertyName`, `WithErrorCode`).
 
 ## 1.0 (2026-10-19)
 

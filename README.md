@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Delphi](https://img.shields.io/badge/Delphi-10.4%2B-b0121a.svg)](#delphi-versions)
 [![Platform](https://img.shields.io/badge/platform-Win32%20%7C%20Win64-lightgrey.svg)](#requirements)
-[![Tests](https://img.shields.io/badge/tests-272%20passing-brightgreen.svg)](#tests)
+[![Tests](https://img.shields.io/badge/tests-295%20passing-brightgreen.svg)](#tests)
 
 🇮🇹 *Questo documento è disponibile anche [in italiano](README.it.md).*
 
@@ -68,7 +68,7 @@ RuleFor<string>('Email')
 | | |
 |---|---|
 | Delphi | **10.4 Sydney or later**. Developed with Delphi 13 "Florence"; tested on 13 Florence; 1.0 also on 12 Athens. See [Delphi versions](#delphi-versions). |
-| Platform | **Win32** and **Win64** — 272 tests green on both. See [Platforms](#platforms). |
+| Platform | **Win32** and **Win64** — 295 tests green on both. See [Platforms](#platforms). |
 | Dependencies | RTL only — nothing else to install |
 | Tests | DUnitX (the copy bundled with RAD Studio is enough) |
 
@@ -117,8 +117,8 @@ pointer-sized casts and no platform API call, so nothing in the design ties it t
 
 | Target | Status |
 |---|---|
-| Win32 | **Verified** — 272 tests green; package and examples build. |
-| Win64 | **Verified** — 272 tests green; package and examples build. |
+| Win32 | **Verified** — 295 tests green; package and examples build. |
+| Win64 | **Verified** — 295 tests green; package and examples build. |
 | Linux64 | Compiles cleanly (every unit, `dcclinux64`); linking needs the Linux SDK deployed from the IDE. **Not yet tested** — the build scripts already accept `-Platform Linux64`. |
 | macOS, Android, iOS | Untested. Nothing in the sources is known to prevent it. |
 
@@ -246,7 +246,7 @@ Five layers. Each one only knows about the layer above it through interfaces.
 │   IValidator<T> ................ Validate(Entity): IValidationResult                 │
 │   IRuleSetValidator<T> ......... + Validate(Entity, RuleSets)                        │
 │   IRuleBuilder<T,TProp> ........ the whole fluent surface (NotEmpty, MaxLength, ...) │
-│   IRuleBuilderOptions<T,TProp> . adds WithMessage / WithSeverity / Cascade           │
+│   IRuleBuilderOptions<T,TProp> . WithMessage / WithName / WithErrorCode / Cascade ...│
 │   IValidationRule .............. TYPE-ERASURE BOUNDARY: hides TProp from the engine  │
 │   IPropertyValidator ........... one leaf check over an untyped TValue               │
 │   IValidationResult / IValidationError / TCascadeMode / TValidationSeverity          │
@@ -480,6 +480,33 @@ TValidationLanguages.Culture := 'fr';
 | Positional (historical) | `'%s is required'` | Falls back to `Format(Msg, [PropertyName])`. Kept so existing consumer code keeps working — but a stray literal `%` **raises**. |
 
 The rule is simple: if the string contains `{`, it goes through named substitution.
+
+### Names and error codes
+
+```pascal
+RuleFor<string>('VatNumber')
+  .NotEmpty
+  .Length(11, 11).WithErrorCode('VAT_LEN')
+  .WithName('VAT number');
+```
+
+| Method | Applies to | Effect |
+|---|---|---|
+| `WithName(Name)` | the whole rule | changes the name **in messages** (`{PropertyName}` and `%s`); the error's `PropertyName` is still `VatNumber` |
+| `OverridePropertyName(Name)` | the whole rule | changes the **error's `PropertyName`**, and the name in messages too when there is no `WithName`. Useful when the client expects another name, for example in a JSON API |
+| `WithErrorCode(Code)` | the last added validator | sets a stable code that does not depend on the language |
+
+Read the code from an error with `TValidationError.CodeOf` (unit `FluentValidator`):
+
+```pascal
+for Error in Res.Errors do
+  Writeln(TValidationError.CodeOf(Error), ': ', Error.ErrorMessage);
+```
+
+Without `WithErrorCode` the code is the message key (`NotEmpty`, `MaxLength`, …). For `IsInEnum`
+and `IsEnumName` it is always `EnumValue` and `EnumName`. It is empty for errors added by hand
+with `AddError` and for validators that do not implement `IErrorCodeProvider`; anything derived
+from `TBaseValidator` already has it.
 
 ### Message keys
 
@@ -731,7 +758,7 @@ Or open any `.dproj` in RAD Studio and press F9.
 
 ## Tests
 
-272 DUnitX tests, all green. The suite compiles against the DUnitX copy bundled with RAD Studio
+295 DUnitX tests, all green. The suite compiles against the DUnitX copy bundled with RAD Studio
 (`$(BDS)\source\DUnitX`), so there is nothing to install via GetIt.
 
 ```powershell
@@ -762,7 +789,7 @@ corresponding test.
   `TNotEqualValidator` returns `True` for an empty value.
 - **`Must` treats an empty `TValue` as `Default(TProp)`** rather than failing — the predicate is
   always called.
-- **`WithMessage` / `WithSeverity` affect the last added validator only**, unwrapping the
+- **`WithMessage` / `WithSeverity` / `WithErrorCode` affect the last added validator only**, unwrapping the
   `When`/`Unless` decorator to reach the inner one.
 - **`.Email` is permissive, `.EmailWithAllowEmpty` is strict.** Historical naming, kept for
   compatibility. Use `.EmailAddress(Mode, AllowEmpty)` when you want to be explicit.

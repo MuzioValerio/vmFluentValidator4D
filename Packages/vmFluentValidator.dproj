@@ -70,6 +70,7 @@
         <SanitizedProjectName>vmFluentValidator</SanitizedProjectName>
         <GenDll>true</GenDll>
         <GenPackage>true</GenPackage>
+        <DllSuffix>$(Auto)</DllSuffix>
         <RuntimeOnlyPackage>true</RuntimeOnlyPackage>
         <!--
           Le unit della libreria vivono fuori dalla cartella del package.

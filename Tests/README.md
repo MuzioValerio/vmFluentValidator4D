@@ -82,6 +82,7 @@ finale.
 | `Test.Engine.NestedAndForEach.pas` | `SetValidator` (nidificati, errori con prefisso `Padre.Figlio`), `RuleForEach` (nome indicizzato, inline e con `IValidator<TItem>`), `CascadeMode`. |
 | `Test.Engine.SeverityAndHooks.pas` | `WithSeverity` (incl. propagazione da nidificati e `When`), `PreValidate` (entity nil), `RuleForObject` (coerenze cross-campo). |
 | `Test.Engine.RuleSets.pas` | `RuleSet`: scelta dei gruppi, `'default'` e `'*'`, nomi multipli e annidati, propagazione a `SetValidator` / `RuleForEach`, compatibilita' con gli `IValidator<T>` scritti a mano per la 1.0. |
+| `Test.Engine.NamesAndCodes.pas` | `WithName`, `OverridePropertyName`, `WithErrorCode`: effetto su messaggio, `PropertyName` e codice, anche con `When`, `RuleForEach` e nidificati. |
 | `Test.Validators.StringTests.pas` | `NotNull`, `NotEmpty`, `Length`, `MinLength`, `MaxLength`, `Equal`, `NotEqual`, `Regex`, `StartsWithUpperCase`. |
 | `Test.Validators.NumericTests.pas` | `GreaterThan(OrEqual)`, `LessThan(OrEqual)`, `InclusiveBetween`, `ExclusiveBetween`, incluso il supporto multi-tipo (Currency/Double/Single/Int64/Word/Byte/SmallInt). |
 | `Test.Validators.DateTests.pas` | **Non-regressione** per il fix `Trunc()` di `MustBeInPast`/`MustBeInFuture` (confronto per giorno di calendario, deterministico a qualunque ora venga eseguito il test). |
@@ -118,12 +119,12 @@ finale.
 
 ## Stato attuale
 
-**272 test, tutti verdi**, zero leak segnalati dal memory leak monitor di DUnitX.
+**295 test, tutti verdi**, zero leak segnalati dal memory leak monitor di DUnitX.
 
 | Delphi | Piattaforma | Come | Esito |
 |---|---|---|---|
-| 13 Florence (`Studio\37.0`) | Win32 e Win64 | `build.ps1` (`dcc32` / `dcc64`) e MSBuild sul `.dproj` | 272 verdi con `build.ps1`; MSBuild provato con la 1.0 |
-| 13 Florence Community Edition | Win32 e Win64 | IDE (F9 sul `.dproj`) | 272 verdi |
+| 13 Florence (`Studio\37.0`) | Win32 e Win64 | `build.ps1` (`dcc32` / `dcc64`) e MSBuild sul `.dproj` | 295 verdi con `build.ps1`; MSBuild provato con la 1.0 |
+| 13 Florence Community Edition | Win32 e Win64 | IDE (F9 sul `.dproj`) | 272 verdi con i soli RuleSet; 295 da provare |
 | 12 Athens Community Edition | Win32 | IDE (F9 sul `.dproj`) | 249 verdi con la 1.0; 1.1 non provata |
 | 11 Alexandria, 10.4 Sydney | — | — | non ancora eseguita |
 | Linux64 | — | compila con `dcclinux64`, link non provato | non eseguita |

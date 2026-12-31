@@ -90,7 +90,8 @@ uses
   Test.Engine.NestedAndForEach in 'Test.Engine.NestedAndForEach.pas',
   Test.Engine.SeverityAndHooks in 'Test.Engine.SeverityAndHooks.pas',
   Test.Engine.RuleForRtti in 'Test.Engine.RuleForRtti.pas',
-  Test.Engine.RuleSets in 'Test.Engine.RuleSets.pas';
+  Test.Engine.RuleSets in 'Test.Engine.RuleSets.pas',
+  Test.Engine.NamesAndCodes in 'Test.Engine.NamesAndCodes.pas';
 
 var
   Runner: ITestRunner;
