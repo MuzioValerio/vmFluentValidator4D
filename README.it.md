@@ -21,6 +21,8 @@ RuleFor<string>('Email')
 
 ---
 
+📖 **[Leggi la documentazione](docs/it/README.md)**: guide passo per passo, con esempi.
+
 ## Indice
 
 - [In breve](#in-breve)
